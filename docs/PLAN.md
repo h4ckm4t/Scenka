@@ -141,7 +141,13 @@ Rodzaje (`kind`):
     i dekoduje ok. 60 kl./s (10 s filmu: 635 zamiast 2399 klatek, 4,4× szybciej, bez błędów).
   - Gdy okno Scenki zakrywa pulpit (stan powiadomienia = pid aplikacji), rozszerzenie
     wstrzymuje kopię na pulpicie, a gra na ekranie blokady i w wygaszaczu.
-  - [ ] Sprawdzić na żywo wybór w Ustawieniach, ekran blokady i wygaszacz.
+  - [x] Sprawdzone na żywo (2026-12-23): wybór w Ustawieniach działa (zorza, import).
+  - [x] Lista w Ustawieniach bywała nieaktualna: WallpaperAgent trzyma listę z poprzedniego
+    uruchomienia rozszerzenia, a zmiany w Scence pchane są tylko do działającego
+    rozszerzenia. Teraz rozszerzenie wysyła świeżą listę zaraz po połączeniu z agentem.
+  - [x] „Nagraj wszystkie animacje” (menu „Ekran blokady i wygaszacz”): 8 Matrixów
+    i 3 Soft Motion, 11 nagrań, 529 MB, 11 s każde; limit nagrań 24 (jedno na preset).
+    Matrix WebGL nadal bez nagrania (potrzebny zapis klatek z WKWebView).
   - [x] Sceny Metal nagrywane do pętli (`SceneBaker`): klatki renderowane poza ekranem
     w dowolnej chwili czasu sceny (od 60 s, za ewentualnym wstępem) prosto do
     `CVPixelBuffer` z puli `AVAssetWriter`, HEVC sprzętowo, 30 s i 30 kl./s w natywnej

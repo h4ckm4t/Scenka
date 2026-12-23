@@ -206,8 +206,11 @@ systemowe › Tapeta** pojawia się sekcja „Scenka”:
 Rozszerzenie gra tylko pliki wideo. Dlatego animacje Metal (Matrix, Soft Motion) Scenka
 nagrywa do pętli: 30 s w natywnej rozdzielczości ekranu, 30 kl./s, HEVC, z płynnym przejściem
 końca w początek. Nagrywanie rusza samo ok. 10 s po wybraniu animacji i nie wpływa na tapetę.
-Na ekranie 5120×2160 trwa ok. 11 s, a nagranie zajmuje ok. 55 MB. Zostaje 8 ostatnich nagrań.
-Nagrywanie wyłączysz w menu „Ekran blokady i wygaszacz”. Strony WebGL i transmisje na żywo
+Na ekranie 5120×2160 trwa ok. 11 s, a nagranie zajmuje ok. 55 MB. Każda animacja ma jedno
+nagranie (najwyżej 24). Żeby wszystkie warianty Matrixa (Metal) i Soft Motion od razu były
+na liście tapet i wygaszaczy, wybierz w menu „Ekran blokady i wygaszacz” › „Nagraj wszystkie
+animacje” (11 nagrań, ok. 600 MB, ok. 2 minuty w tle). Pojedynczą animację nagrasz z menu
+kontekstowego jej karty w bibliotece. Nagrywanie z pulpitu wyłączysz w tym samym menu. Strony WebGL i transmisje na żywo
 nie mają jeszcze nagrania, więc przy nich „Jak na pulpicie” zostaje przy poprzedniej scenie.
 Cały film z sieci trafia na ekran blokady, gdy tylko jego kopia zapisze się na dysku.
 

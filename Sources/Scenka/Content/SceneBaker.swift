@@ -44,8 +44,9 @@ final class SceneBaker {
     nonisolated static let fps = 30
     /// Scene time where the recording starts: past any intro, the rain is full.
     nonisolated static let timeOffset = 60.0
-    /// Loops kept on disk; the least recently made go first.
-    static let keep = 8
+    /// Loops kept on disk (one per scene and preset); the least recently made go
+    /// first. Enough for every preset of the animations Scenka ships (11 today).
+    static let keep = 24
 
     weak var library: SceneLibrary?
     private var queue: [Job] = []
@@ -68,6 +69,23 @@ final class SceneBaker {
     }
 
     nonisolated static func canRecord(_ pkg: ScenePackage) -> Bool { pkg.manifest.kind == .metal }
+
+    /// Every preset of every animation drawn in Metal: what the lock screen and
+    /// the screen saver can offer once recorded.
+    func allJobs() -> [Job] {
+        guard let library else { return [] }
+        return library.scenes.filter(Self.canRecord).flatMap { pkg -> [Job] in
+            if pkg.presets.isEmpty { return [Job(sceneID: pkg.id, presetID: pkg.defaultPresetID ?? "default")] }
+            return pkg.presets.map { Job(sceneID: pkg.id, presetID: $0.id) }
+        }
+    }
+
+    /// Queues every animation that has no recording yet (one after another, in the background).
+    func recordAll() {
+        let missing = allJobs().filter { state($0) == .none }
+        Log.render.info("Nagrywam wszystkie animacje: \(missing.count, privacy: .public)")
+        missing.forEach(record)
+    }
 
     func record(_ job: Job) {
         guard state(job) == .none, let pkg = library?.scene(id: job.sceneID), Self.canRecord(pkg) else { return }

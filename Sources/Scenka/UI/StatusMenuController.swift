@@ -398,6 +398,32 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             guard let self else { return }
             self.engine.setRecordForLockScreen(!self.engine.config.recordForLockScreen)
         })
+        // Every Matrix and Soft Motion preset in the screen saver list, not only the one on the desktop.
+        let (jobs, states) = MainActor.assumeIsolated { () -> ([SceneBaker.Job], [SceneBaker.State]) in
+            let jobs = SceneBaker.shared.allJobs()
+            return (jobs, jobs.map { SceneBaker.shared.state($0) })
+        }
+        let ready = states.filter { $0 == .ready }.count
+        let busy = states.contains { state in
+            if case .recording = state { return true }
+            return state == .queued
+        }
+        if !jobs.isEmpty {
+            if ready == jobs.count {
+                let done = NSMenuItem(title: "✓ Wszystkie animacje nagrane (\(ready))", action: nil, keyEquivalent: "")
+                done.isEnabled = false
+                submenu.addItem(done)
+            } else if busy {
+                let working = NSMenuItem(title: "Nagrywam animacje: \(ready) z \(jobs.count)", action: nil, keyEquivalent: "")
+                working.isEnabled = false
+                submenu.addItem(working)
+            } else {
+                let missing = jobs.count - ready
+                submenu.addItem(ActionItem("Nagraj wszystkie animacje (\(missing), ok. \(missing * 50) MB)") {
+                    MainActor.assumeIsolated { SceneBaker.shared.recordAll() }
+                })
+            }
+        }
         submenu.addItem(ActionItem("Otwórz Ustawienia › Tapeta…") {
             if let url = URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") {
                 NSWorkspace.shared.open(url)

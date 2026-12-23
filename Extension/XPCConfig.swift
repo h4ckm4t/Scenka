@@ -74,6 +74,14 @@ struct XPCConfig: AppExtensionConfiguration {
         handler.agentProxy = connection.remoteObjectProxy as? (any WallpaperExtensionProxyXPCProtocol)
         SettingsPush.register(handler)
         connection.resume()
+        // WallpaperAgent keeps the list from the extension's previous run, so
+        // whatever changed in Scenka meanwhile (new imports, recorded Matrix
+        // loops) reaches System Settings only when pushed.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
+            WallpaperLibrary.shared.reload()
+            SettingsPush.push()
+            extLog("Ustawienia: wysłano listę (\(WallpaperLibrary.shared.items.count) tapet)")
+        }
         return true
     }
 }

@@ -43,6 +43,8 @@ enum DebugCommands {
             let width = query["w"].flatMap(Double.init) ?? window.frame.width
             let height = query["h"].flatMap(Double.init) ?? window.frame.height
             window.setFrame(NSRect(x: screen.frame.minX + x, y: screen.frame.maxY - y - height, width: width, height: height), display: true)
+        case "record-all":
+            SceneBaker.shared.recordAll()
         case "allow":
             if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
         case "import-file":
