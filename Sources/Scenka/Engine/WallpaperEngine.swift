@@ -74,6 +74,7 @@ final class WallpaperEngine {
         MainActor.assumeIsolated { StreamCache.shared.limitBytes = Int64(config.streamCacheGB * 1_073_741_824) }
         let overlay = config.overlay
         MainActor.assumeIsolated { OverlayCenter.shared.apply(overlay) }
+        CursorTracker.shared.enabled = config.cursorInteraction
         pruneStreamCache()
 
         power.onChange = { [weak self] in self?.updatePlayback() }
@@ -148,6 +149,33 @@ final class WallpaperEngine {
         let overlay = config.overlay
         MainActor.assumeIsolated { OverlayCenter.shared.apply(overlay) }
         changed()
+    }
+
+    /// Animations follow the cursor over the desktop (Ustawienia › Animacje).
+    func setCursorInteraction(_ on: Bool) {
+        config.cursorInteraction = on
+        config.save()
+        CursorTracker.shared.enabled = on
+        changed()
+    }
+
+    /// Test aid: each display's Metal scene drawn off screen with the cursor at
+    /// (x, y), 0..1 from the top left, as PNGs in Cache/Snapshots.
+    func writePointerSnapshots(x: Float, y: Float) {
+        for (index, controller) in displays.values.sorted(by: { $0.name < $1.name }).enumerated() {
+            guard let renderer = controller.renderer as? MetalSceneRenderer else { continue }
+            let screen = controller.screen
+            let scale = screen.backingScaleFactor
+            renderer.testPointer = SIMD3<Float>(x, y, 1)
+            let image = renderer.renderImage(time: 30, width: Int(screen.frame.width * scale / 2),
+                                             height: Int(screen.frame.height * scale / 2), pointHeight: screen.frame.height)
+            renderer.testPointer = nil
+            guard let image else { continue }
+            let url = Paths.snapshots.appendingPathComponent("pointer-\(index).png")
+            if PNGWriter.writePNG(image, to: url) {
+                Log.engine.info("Migawka z kursorem: \(url.lastPathComponent, privacy: .public)")
+            }
+        }
     }
 
     /// Test aid: each display's scene with the overlay, as PNGs in Cache/Snapshots.

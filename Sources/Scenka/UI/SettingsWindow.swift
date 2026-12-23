@@ -162,6 +162,11 @@ final class SettingsModel: ObservableObject {
                 set: { self.engine.setSmoothFPS($0); self.reload() })
     }
 
+    var cursorInteraction: Binding<Bool> {
+        Binding(get: { self.config.cursorInteraction },
+                set: { self.engine.setCursorInteraction($0); self.reload() })
+    }
+
     var recordFromDesktop: Binding<Bool> {
         Binding(get: { self.config.recordForLockScreen },
                 set: { self.engine.setRecordForLockScreen($0); self.reload() })
@@ -265,6 +270,14 @@ struct SettingsView: View {
                 Text("Efekty obrazu")
             } footer: {
                 Note("Każda scena ma własne efekty; tu ustawiasz scenę, która jest teraz na pulpicie. Działają tylko na pulpicie: ekran blokady i wygaszacz pokazują czysty obraz. Rozmycie zużywa trochę więcej energii.")
+            }
+
+            Section {
+                Toggle("Reagują na kursor", isOn: model.cursorInteraction)
+            } header: {
+                Text("Animacje")
+            } footer: {
+                Note("Matrix (Metal) rozstępuje się i budzi wokół kursora, a Soft Motion niesie za nim trzecie światło. Działa tylko nad gołym pulpitem; nad oknami, Dockiem albo po kilku sekundach bez ruchu efekt łagodnie znika. Scenka czyta tylko położenie kursora, bez kliknięć i klawiszy.")
             }
 
             Section {

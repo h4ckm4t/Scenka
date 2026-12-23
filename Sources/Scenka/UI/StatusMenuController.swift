@@ -482,6 +482,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             }
         }
         submenu.addItem(.separator())
+        submenu.addItem(ActionItem("Animacje reagują na kursor", checked: engine.config.cursorInteraction) { [weak self] in
+            guard let self else { return }
+            self.engine.setCursorInteraction(!self.engine.config.cursorInteraction)
+        })
         submenu.addItem(ActionItem("Dokładniej w Ustawieniach…") {
             MainActor.assumeIsolated { SettingsWindowController.shared.show() }
         })

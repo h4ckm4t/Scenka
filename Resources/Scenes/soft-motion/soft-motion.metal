@@ -35,6 +35,19 @@ fragment float4 scene_main(VSOut in [[stage_in]],
         color = light * alpha + color * (1.0 - alpha);
     }
 
+    // The cursor over the desktop carries a third, smaller and paler light in a
+    // colour between the other two.
+    float presence = u.pointer.x;
+    if (presence > 0.001) {
+        float2 m = (scenka_mouse_px(u) - res * 0.5) / scale;
+        m = float2(640.0 + m.x, 360.0 - m.y);
+        float t = clamp((length(q - m) - 10.0) / max(1.0, PARAM_radius.x * 0.55), 0.0, 1.0);
+        float3 tint = mix(PARAM_color1.rgb, PARAM_color2.rgb, 0.5 + 0.5 * sin(u.time * 0.3));
+        float3 light = toLinear(mix(tint, float3(1.0), 0.3));
+        float alpha = 0.5 * presence * (1.0 - smoothstep(0.0, 1.0, t));
+        color = light * alpha + color * (1.0 - alpha);
+    }
+
     // A little noise against banding in large smooth gradients.
     float noise = scenka_hash12(in.position.xy + fract(u.time * 0.37) * 517.0) - 0.5;
     return float4(toSRGB(color) + noise / 255.0, 1.0);

@@ -121,6 +121,8 @@ public struct AppConfig: Codable, Sendable {
     /// Dimming and blur per scene card (an animation preset, an Apple film, a video),
     /// keyed by `WallpaperEngine.effectsKey`.
     public var effects: [String: SceneEffects] = [:]
+    /// Animations drawn in code react to the cursor over the desktop.
+    public var cursorInteraction = true
 
     public init() {}
 
@@ -137,6 +139,7 @@ public struct AppConfig: Codable, Sendable {
         streamCacheGB = try c.decodeIfPresent(Double.self, forKey: .streamCacheGB) ?? d.streamCacheGB
         overlay = (try? c.decodeIfPresent(OverlaySettings.self, forKey: .overlay)) ?? d.overlay
         effects = (try? c.decodeIfPresent([String: SceneEffects].self, forKey: .effects)) ?? d.effects
+        cursorInteraction = (try? c.decodeIfPresent(Bool.self, forKey: .cursorInteraction)) ?? d.cursorInteraction
     }
 
     public static func load() -> AppConfig {

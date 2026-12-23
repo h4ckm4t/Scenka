@@ -201,7 +201,17 @@ Rodzaje (`kind`):
     - [x] Potwierdzone na żywo przez użytkownika (2026-12-23): rozmycie i przyciemnienie
       działają.
   - [ ] Tint, winieta, nasycenie (na później).
-  - [ ] Sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.
+  - [x] Sceny interaktywne, kursor (2026-12-23; użytkownik wybrał tylko kursor, dla
+    wszystkich animacji Metal). `CursorTracker`: `NSEvent.mouseLocation`, a okno pod
+    kursorem z `NSWindow.windowNumber(at:)` i jego poziom z `CGWindowListCopyWindowInfo`
+    (bez zgód); pulpit = okno poniżej poziomu zwykłych okien (biurko Findera, tapeta).
+    Po 4 s bez ruchu kursor przestaje się liczyć. Renderer wygładza pozycję i obecność
+    (`Uniforms.mouse`, `Uniforms.pointer.x`); nagrania, miniatury i migawki rysują bez
+    kursora. Matrix: ciemniej pod kursorem, wokół jaśniejsze, szybciej zmieniające się
+    znaki (odległość liczona od środka komórki: liczona na piksel mieszała w jednej
+    komórce kilka znaków). Zginanie kolumn odrzucone: rozciągało znaki. Soft Motion:
+    trzecie, jaśniejsze światło za kursorem. Test: `scenka://pointer-shot?x=&y=`.
+  - [ ] Dźwięk z Maca i kliknięcia (na razie niewybrane).
 
 ## Przegląd bezpieczeństwa i prywatności (2026-12-23)
 

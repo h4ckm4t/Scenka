@@ -46,9 +46,10 @@ enum MetalShaderPrelude {
         float glyphCount;
         float2 resolution;  // pass size in pixels
         float2 atlasGrid;   // columns and rows in the glyph atlas
-        float2 mouse;       // 0..1, origin top left (interactive scenes)
+        float2 mouse;       // cursor, 0..1 of the pass, origin top left (smoothed)
         float cellAspect;
         float atlasCellPx;
+        float4 pointer;     // x: cursor presence 0..1 (0 when off the desktop or idle), yzw: unused
         float4 params[16];  // scene parameters, available as PARAM_<key>
     };
 
@@ -73,6 +74,9 @@ enum MetalShaderPrelude {
         return float4(bloom.sample(s, uv).rgb * cu.strength, 0.0);
     }
 
+    // The cursor in pixels of the current pass (with u.pointer.x: how much it counts).
+    static inline float2 scenka_mouse_px(constant Uniforms& u) { return u.mouse * u.resolution; }
+
     static inline float scenka_hash12(float2 p) {
         float3 p3 = fract(float3(p.xyx) * 0.1031);
         p3 += dot(p3, p3.yzx + 33.33);
@@ -85,7 +89,8 @@ enum MetalShaderPrelude {
 /// Renders a `kind: metal` scene: compiles its MSL at runtime, provides the
 /// glyph atlas and bloom (low-res pass + Gaussian blur from MPS + additive composite).
 final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
-    private static let uniformFloats = 12 + 16 * 4
+    private static let uniformFloats = 16 + 16 * 4
+    private static let paramsOffset = 16
 
     private let pkg: ScenePackage
     private let values: [String: ParamValue]
@@ -117,6 +122,13 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
     private var paused = false
     private var stopped = false
     private var requestedFPS: Int
+
+    /// The cursor as the scene sees it: smoothed position (0..1, top left) and presence.
+    private var pointerPosition = SIMD2<Float>(0.5, 0.5)
+    private var pointerPresence: Float = 0
+    private var lastPointerUpdate: CFTimeInterval = 0
+    /// Test aid: a fixed cursor for `renderImage` (x, y, presence).
+    var testPointer: SIMD3<Float>?
 
     init(pkg: ScenePackage, values: [String: ParamValue], fps: Int) throws {
         guard let device = MetalContext.device, let queue = MetalContext.queue else {
@@ -256,7 +268,8 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
 
     func draw(in view: MTKView) {
         guard !stopped, let drawable = view.currentDrawable, let buffer = queue.makeCommandBuffer() else { return }
-        encodeFrame(buffer, target: drawable.texture, pointHeight: view.bounds.height)
+        updatePointer()
+        encodeFrame(buffer, target: drawable.texture, pointHeight: view.bounds.height, live: true)
         buffer.present(drawable)
         if !reportedReady {
             reportedReady = true
@@ -277,7 +290,30 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
     }
 
     /// One frame into `target` (a drawable or a snapshot texture).
-    private func encodeFrame(_ buffer: MTLCommandBuffer, target: MTLTexture, pointHeight: CGFloat, time fixedTime: Float? = nil) {
+    /// Follows the cursor: eases towards it, fades in over the desktop, out elsewhere.
+    private func updatePointer() {
+        let now = CACurrentMediaTime()
+        let dt = Float(min(0.1, max(0, now - lastPointerUpdate)))
+        lastPointerUpdate = now
+        var target: Float = 0
+        if let sample = CursorTracker.shared.sample(), let window = mtkView.window {
+            let local = mtkView.convert(window.convertPoint(fromScreen: sample.location), from: nil)
+            let bounds = mtkView.bounds
+            let position = SIMD2<Float>(Float(local.x / max(1, bounds.width)), Float(1 - local.y / max(1, bounds.height)))
+            let inside = position.x >= 0 && position.x <= 1 && position.y >= 0 && position.y <= 1
+            if pointerPresence < 0.01 {
+                pointerPosition = position
+            } else {
+                pointerPosition += (position - pointerPosition) * (1 - exp(-dt * 14))
+            }
+            target = sample.active && inside ? 1 : 0
+        }
+        let rate: Float = target > pointerPresence ? 6 : 1.5
+        pointerPresence += (target - pointerPresence) * (1 - exp(-dt * rate))
+        if pointerPresence < 0.001 { pointerPresence = 0 }
+    }
+
+    private func encodeFrame(_ buffer: MTLCommandBuffer, target: MTLTexture, pointHeight: CGFloat, time fixedTime: Float? = nil, live: Bool = false) {
         guard let scenePipeline else { return }
         let width = target.width, height = target.height
         let pxPerPt = Float(CGFloat(height) / max(1, pointHeight))
@@ -290,7 +326,7 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
             let bw = max(1, width / bloomDownsample), bh = max(1, height / bloomDownsample)
             ensureBloomTextures(width: bw, height: bh)
             if let source = bloomSource, let blurred = bloomBlurred {
-                writeFrameUniforms(time: time, width: bw, height: bh, pxPerPt: pxPerPt / Float(bloomDownsample))
+                writeFrameUniforms(time: time, width: bw, height: bh, pxPerPt: pxPerPt / Float(bloomDownsample), live: live)
                 let pass = MTLRenderPassDescriptor()
                 pass.colorAttachments[0].texture = source
                 pass.colorAttachments[0].loadAction = .dontCare
@@ -307,7 +343,7 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
             }
         }
 
-        writeFrameUniforms(time: time, width: width, height: height, pxPerPt: pxPerPt)
+        writeFrameUniforms(time: time, width: width, height: height, pxPerPt: pxPerPt, live: live)
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = target
         pass.colorAttachments[0].loadAction = .clear
@@ -328,7 +364,9 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
         encoder.endEncoding()
     }
 
-    private func writeFrameUniforms(time: Float, width: Int, height: Int, pxPerPt: Float) {
+    /// `live`: a frame for the screen, with the cursor. Recordings, thumbnails and
+    /// snapshots never show it.
+    private func writeFrameUniforms(time: Float, width: Int, height: Int, pxPerPt: Float, live: Bool) {
         uniforms[0] = time
         uniforms[1] = Float(frameIndex)
         uniforms[2] = pxPerPt
@@ -337,16 +375,22 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
         uniforms[5] = Float(height)
         uniforms[6] = Float(atlas?.columns ?? 1)
         uniforms[7] = Float(atlas?.rows ?? 1)
-        uniforms[8] = 0.5
-        uniforms[9] = 0.5
+        var pointer = live ? SIMD3<Float>(pointerPosition.x, pointerPosition.y, pointerPresence) : SIMD3<Float>(0.5, 0.5, 0)
+        if let testPointer { pointer = testPointer }
+        uniforms[8] = pointer.x
+        uniforms[9] = pointer.y
         uniforms[10] = cellAspect
         uniforms[11] = Float(atlas?.cellPx ?? 64)
+        uniforms[12] = pointer.z
+        uniforms[13] = 0
+        uniforms[14] = 0
+        uniforms[15] = 0
     }
 
     /// Scene parameters → `params[i]` (colour as rgb, choice as an index, the rest as x).
     private func writeParams() {
         for (index, param) in (pkg.manifest.params ?? []).prefix(16).enumerated() {
-            let base = 12 + index * 4
+            let base = Self.paramsOffset + index * 4
             let value = values[param.key] ?? param.default
             var vector: (Float, Float, Float, Float) = (0, 0, 0, 0)
             switch param.type {

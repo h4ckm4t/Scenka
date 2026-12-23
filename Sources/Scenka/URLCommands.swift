@@ -58,6 +58,10 @@ enum URLCommands {
             MainActor.assumeIsolated { SettingsWindowController.shared.show() }
         case "snapshot-settings":
             MainActor.assumeIsolated { if DebugCommands.enabled { SettingsWindowController.shared.writeSnapshot() } }
+        case "pointer-shot":   // the Metal scene with a cursor at x, y (0..1), Cache/Snapshots/pointer-N.png
+            if MainActor.assumeIsolated({ DebugCommands.enabled }) {
+                engine.writePointerSnapshots(x: query["x"].flatMap(Float.init) ?? 0.5, y: query["y"].flatMap(Float.init) ?? 0.5)
+            }
         case "desktop-shot":   // the scene with the overlay, Cache/Snapshots/desktop-N.png
             if MainActor.assumeIsolated({ DebugCommands.enabled }) { engine.writeDesktopSnapshots() }
         case "snapshot-library":

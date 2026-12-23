@@ -44,6 +44,8 @@
 - **Biblioteka** z podglądami wszystkich scen, wyszukiwarką i przeciąganiem plików.
 - **Nakładki:** zegar, data i pogoda na tapecie, pod ikonami. Na Matrixie świecą w kolorze
   deszczu kodu, na filmach wyglądają jak zegar na ekranie blokady.
+- **Animacje reagują na kursor:** Matrix budzi się wokół kursora, Soft Motion niesie za nim
+  światło. Tylko nad gołym pulpitem.
 - **Efekty obrazu:** przyciemnienie i rozmycie, osobno dla każdej sceny, np. przygaszony
   jasny film Apple przy zwykłym Matrixie.
 - **Ustawienia (⌘,)** z przełącznikami nakładek, efektów, energii, ekranu blokady i miejsca
@@ -271,6 +273,15 @@ obraz. Zegar i pogoda zostają ostre.
 
 Linkiem: `open -g "scenka://effects?dim=0.4&blur=0.5"` ustawia efekty sceny, która jest
 teraz na pulpicie (wartości 0–1).
+
+## Kursor
+
+Animacje Metal reagują na kursor nad gołym pulpitem: w Matrixie pod kursorem robi się
+ciemniej, a znaki wokół niego jaśnieją i migoczą; Soft Motion niesie za kursorem trzecie,
+jaśniejsze światło. Nad oknami, Dockiem i paskiem menu albo po 4 sekundach bez ruchu efekt
+łagodnie znika. Scenka czyta tylko położenie kursora (bez kliknięć i klawiszy), więc nie
+potrzebuje żadnych zgód. Wyłączasz to w menu › Efekty obrazu › „Animacje reagują na kursor”
+albo w Ustawieniach. Nagrania na ekran blokady kursora nie pokazują.
 
 ## Energia
 
