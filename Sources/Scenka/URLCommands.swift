@@ -13,6 +13,7 @@ import ScenkaCore
 ///     open "scenka://settings"                                  # the settings window
 ///     open "scenka://shadertoy?url=https://www.shadertoy.com/view/…"  # the shader window, prefilled
 ///     open "scenka://sites?url=https://motionbgs.com/…"         # wallpaper sites, at that page
+///     open "scenka://pixabay"                                   # Pixabay's free videos
 ///     open -g "scenka://effects?dim=0.4&blur=0.5"               # dimming and blur of the scene on screen (0…1)
 ///
 /// Any web page can open such a link too, so it only does harmless things:
@@ -84,6 +85,20 @@ enum URLCommands {
                 } else {
                     WallpaperSitesWindowController.shared.logState()
                     WallpaperSitesWindowController.shared.writeSnapshot()
+                }
+            }
+        case "pixabay":   // only opens the window; downloading needs a click
+            MainActor.assumeIsolated { PixabayWindowController.shared.show() }
+        case "pixabay-test":   // test aid: a search, a pick, or state to the log and a snapshot
+            MainActor.assumeIsolated {
+                guard DebugCommands.enabled else { return }
+                if let text = query["q"] {
+                    PixabayWindowController.shared.testSearch(text)
+                } else if let index = query["pick"].flatMap(Int.init) {
+                    PixabayWindowController.shared.testPick(index)
+                } else {
+                    PixabayWindowController.shared.logState()
+                    PixabayWindowController.shared.writeSnapshot()
                 }
             }
         case "settings":   // the settings window

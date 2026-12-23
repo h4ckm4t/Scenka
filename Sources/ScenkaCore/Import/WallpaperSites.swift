@@ -77,21 +77,4 @@ public struct WallpaperSite: Sendable, Hashable, Identifiable {
         let base = (name as NSString).deletingPathExtension
         return (base.isEmpty ? "tapeta" : base) + ".mp4"
     }
-
-    /// A new, empty folder for one download in Cache/Downloads.
-    public static func downloadFolder() throws -> URL {
-        let folder = Paths.downloads.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-
-    /// Downloads that never made it into a scene (the import window was closed).
-    public static func cleanDownloads(olderThan age: TimeInterval = 24 * 3600) {
-        let fm = FileManager.default
-        guard let folders = try? fm.contentsOfDirectory(at: Paths.downloads, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
-        for folder in folders {
-            let date = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            if Date().timeIntervalSince(date) > age { try? fm.removeItem(at: folder) }
-        }
-    }
 }

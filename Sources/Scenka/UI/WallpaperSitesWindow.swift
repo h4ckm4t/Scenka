@@ -26,7 +26,7 @@ final class WallpaperSitesWindowController: NSObject, NSWindowDelegate {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        WallpaperSite.cleanDownloads()
+        FileDownload.cleanOld()
         let model = WallpaperSitesModel()
         model.open(page ?? model.lastSite.home)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
@@ -64,7 +64,7 @@ final class WallpaperSitesWindowController: NSObject, NSWindowDelegate {
         guard let model else { return }
         let literal = (try? String(data: JSONEncoder().encode(selector), encoding: .utf8)) ?? "\"\""
         model.webView.evaluateJavaScript("(function(){var e=document.querySelector(\(literal)); if(!e) return 'brak'; e.click(); return 'ok';})()") { result, error in
-            Log.app.info("Strony: klik \(selector, privacy: .public) → \(String(describing: result ?? error), privacy: .public)")
+            Log.app.info("Strony: klik \(selector, privacy: .public) → \(error.map { String(describing: $0) } ?? String(describing: result ?? "-"), privacy: .public)")
         }
     }
 
@@ -324,7 +324,7 @@ extension WallpaperSitesModel: WKDownloadDelegate {
             return
         }
         do {
-            let file = try WallpaperSite.downloadFolder().appendingPathComponent(name)
+            let file = try FileDownload.newFolder().appendingPathComponent(name)
             self.download = download
             downloadFile = file
             downloadPage = page

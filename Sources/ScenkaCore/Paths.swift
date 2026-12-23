@@ -14,6 +14,8 @@ public enum Paths {
     public static var snapshots: URL { cache.appendingPathComponent("Snapshots", isDirectory: true) }
     /// Videos downloaded from wallpaper sites, until they are imported.
     public static var downloads: URL { cache.appendingPathComponent("Downloads", isDirectory: true) }
+    /// Pixabay search results, kept for 24 hours as Pixabay's terms ask.
+    public static var pixabay: URL { cache.appendingPathComponent("Pixabay", isDirectory: true) }
     public static var configFile: URL { appSupport.appendingPathComponent("config.json") }
 
     /// Scenes bundled with the app (`Contents/Resources/Scenes`). During

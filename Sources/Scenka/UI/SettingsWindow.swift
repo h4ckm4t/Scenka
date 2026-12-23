@@ -80,7 +80,7 @@ final class SettingsModel: ObservableObject {
         self.engine = engine
         self.config = engine.config
         let center = NotificationCenter.default
-        for name in [WallpaperEngine.stateDidChange, WeatherService.changed, SceneBaker.changed, StreamCache.changed] {
+        for name in [WallpaperEngine.stateDidChange, WeatherService.changed, SceneBaker.changed, StreamCache.changed, Keychain.changed] {
             tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.reload() }
             })
@@ -94,6 +94,8 @@ final class SettingsModel: ObservableObject {
 
     func reload() {
         config = engine.config
+        hasShadertoyKey = Keychain.read(Keychain.shadertoyAccount)?.isEmpty == false
+        hasPixabayKey = Keychain.read(Keychain.pixabayAccount)?.isEmpty == false
         let weather = WeatherService.shared
         weatherStatus = weather.menuStatus
         weatherDenied = weather.state == .denied
@@ -203,6 +205,27 @@ final class SettingsModel: ObservableObject {
     func removeShadertoyKey() {
         Keychain.write(Keychain.shadertoyAccount, nil)
         hasShadertoyKey = false
+    }
+
+    @Published var pixabayKeyDraft = ""
+    @Published private(set) var hasPixabayKey = Keychain.read(Keychain.pixabayAccount)?.isEmpty == false
+    @Published private(set) var pixabayKeyNote: String?
+
+    func savePixabayKey() {
+        let key = pixabayKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Pixabay.isPlausibleKey(key) else {
+            pixabayKeyNote = "To nie wygląda na klucz Pixabay (litery, cyfry i myślniki)."
+            return
+        }
+        pixabayKeyNote = nil
+        pixabayKeyDraft = ""
+        Keychain.write(Keychain.pixabayAccount, key)
+        hasPixabayKey = true
+    }
+
+    func removePixabayKey() {
+        Keychain.write(Keychain.pixabayAccount, nil)
+        hasPixabayKey = false
     }
 
     func recordAll() {
@@ -366,6 +389,32 @@ struct SettingsView: View {
                 Text("Shadertoy")
             } footer: {
                 Note("Darmowy klucz: zaloguj się na shadertoy.com i utwórz aplikację w „Your Apps” (shadertoy.com/myapps). Klucz trafia tylko do Shadertoy, przy pobieraniu shadera.")
+            }
+
+            Section {
+                if model.hasPixabayKey {
+                    LabeledContent("Klucz API") {
+                        HStack {
+                            Text("zapisany w pęku kluczy").foregroundStyle(.secondary)
+                            Button("Usuń") { model.removePixabayKey() }
+                        }
+                    }
+                } else {
+                    LabeledContent("Klucz API") {
+                        HStack {
+                            SecureField("", text: $model.pixabayKeyDraft).onSubmit { model.savePixabayKey() }
+                            Button("Zapisz") { model.savePixabayKey() }.disabled(model.pixabayKeyDraft.isEmpty)
+                        }
+                    }
+                    if let note = model.pixabayKeyNote {
+                        Text(note).foregroundStyle(.orange)
+                    }
+                }
+                Button("Szukaj filmów na Pixabay…") { PixabayWindowController.shared.show() }
+            } header: {
+                Text("Pixabay")
+            } footer: {
+                Note("Darmowy klucz: zaloguj się na pixabay.com i otwórz pixabay.com/api/docs, klucz jest przy parametrze „key”. Trafia tylko do Pixabay, przy wyszukiwaniu.")
             }
 
             Section {

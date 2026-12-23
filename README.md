@@ -41,6 +41,8 @@
   kod, z podglądem przed dodaniem. Bufory A–D, tekstury i kursor jako iMouse.
 - **Tapety ze stron:** MoeWalls i MotionBGs w oknie Scenki. Klikasz na stronie przycisk
   pobierania, a film trafia do zwykłego okna dodawania (kadr, pętla).
+- **Filmy z Pixabay:** wyszukiwarka darmowych filmów (przyroda, miasta, kosmos, tła) z
+  podglądem po najechaniu, pobieranie w 4K, z Twoim darmowym kluczem API.
 - **Transmisje na żywo:** YouTube Live i kamery internetowe grają bez pobierania, na przykład
   Ziemia z ISS.
 - **Ekran blokady i wygaszacz:** pozycja „Jak na pulpicie” w Ustawieniach systemowych pokazuje
@@ -239,6 +241,23 @@ o zgodę na ciasteczka. Pobiera tylko pliki wideo (mp4, mov, webm, mkv, m4v) do 
 Większość tapet z tych stron to fan-art gier i anime bez podanej licencji: używaj ich
 prywatnie. Scenka zapisuje w scenie licencję „nieznana”.
 
+## Filmy z Pixabay
+
+Menu › „Filmy z Pixabay…” (albo „Filmy z Pixabay…” w bibliotece) otwiera wyszukiwarkę
+darmowych filmów z [Pixabay](https://pixabay.com/videos/). Szukasz po polsku, wybierasz
+kategorię (tła, przyroda, miejsca, kosmos…) i kolejność. Bez słów i kategorii okno pokazuje
+wybór redakcji Pixabay. Po najechaniu karta odtwarza podgląd, a kliknięcie pobiera film
+w 4K (albo w 1080p, gdy 4K nie ma) i otwiera okno „Dodaj film z Pixabay”: kadr, pętla,
+dodanie. Film trafia do sekcji „Pixabay” z autorem i linkiem.
+
+API wymaga darmowego klucza: zaloguj się na pixabay.com i otwórz
+[pixabay.com/api/docs](https://pixabay.com/api/docs/), klucz jest przy parametrze `key`.
+Wpisujesz go raz (w oknie albo w Ustawieniach) i trafia do pęku kluczy macOS. Zgodnie
+z zasadami Pixabay Scenka trzyma wyniki wyszukiwania przez dobę w pamięci podręcznej,
+pokazuje, skąd są filmy, i pobiera tylko te, które klikniesz. Filmy są na
+[licencji Pixabay](https://pixabay.com/service/license-summary/): za darmo, także bez
+podawania autora.
+
 ## Transmisje na żywo
 
 Scena `kind: stream`, np. dodana z linku `https://www.youtube.com/@NASA/live`, gra strumień HLS
@@ -291,6 +310,7 @@ open -g "scenka://fps?value=30"
 open -g "scenka://effects?dim=0.4&blur=0.5"   # efekty sceny na pulpicie (0–1)
 open "scenka://shadertoy?url=https://www.shadertoy.com/view/…"   # okno shaderów z linkiem
 open "scenka://sites?url=https://motionbgs.com/…"   # okno stron z tapetami na tej stronie
+open "scenka://pixabay"                    # wyszukiwarka filmów z Pixabay
 open -g "scenka://snapshot"                # migawki do …/Scenka/Cache/Snapshots
 ```
 
@@ -344,8 +364,9 @@ kurtyna.
 Scenka nie zbiera żadnych danych i nic nie wysyła o Tobie. Z siecią łączy się tylko po filmy Apple (serwery Apple),
 po filmy, miniatury, transmisje i filmy grane z sieci z YouTube (yt-dlp i sam proces
 Scenki), przy włączonej pogodzie po prognozę z Open-Meteo, przy dodawaniu shadera do
-Shadertoy (z Twoim kluczem API), a w oknie „Tapety ze stron” do MoeWalls i MotionBGs
-(jak zwykła przeglądarka, z ich reklamami). Strony WebGL grają
+Shadertoy (z Twoim kluczem API), w oknie „Filmy z Pixabay” do Pixabay (wyszukiwanie
+z Twoim kluczem, miniatury, podglądy i wybrany film), a w oknie „Tapety ze stron” do
+MoeWalls i MotionBGs (jak zwykła przeglądarka, z ich reklamami). Strony WebGL grają
 offline. Zapora w stylu [LuLu](https://objective-see.org/products/lulu.html) musi przepuścić
 Scenkę oraz yt-dlp i ffmpeg.
 

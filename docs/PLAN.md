@@ -239,6 +239,22 @@ Rodzaje (`kind`):
     (`ImportOptions.source`): scena `motionbgs-<tytuł>`, kategoria „Tapety ze stron”,
     licencja „nieznana”. Sprawdzone: oba pobierania, import, zatrzymanie linku do WhatsApp.
     - [ ] Wallpaper Engine (Steam Workshop) pominięty: wymaga konta Steam i steamcmd.
+  - [x] Wydanie 0.5.0 (2026-12-23): nakładki, Ustawienia, efekty, kursor, Shadertoy,
+    strony z tapetami.
+  - [ ] Pexels: wydawanie nowych kluczy API wstrzymane (2026-12-23), więc zamiast niego
+    Pixabay.
+  - [x] Pixabay (2026-12-23; wybory użytkownika: osobne okno z wyszukiwarką, 4K albo
+    1080p, potem okno dodawania). `GET https://pixabay.com/api/videos/` z kluczem
+    użytkownika (pęk kluczy, `pixabay-api-key`), `lang=pl`, `safesearch=true`,
+    `min_width=1920`, 48 na stronę, `editors_choice` bez słów i kategorii, najwyżej 500
+    wyników na pytanie. Zasady Pixabay: wyniki w pamięci podręcznej 24 h
+    (`Cache/Pixabay/<hash pytania bez klucza>.json`), widać, skąd są filmy (stopka, autor
+    na karcie), żadnych masowych pobrań, limit 100 zapytań na minutę (429 → komunikat).
+    `large` (zwykle 3840×2160) bywa pusty, wtedy `medium`. Pobieranie przez
+    `FileDownload` (https, przekierowania tylko na *.pixabay.com, limit 2 GB) do
+    `Cache/Downloads/<UUID>/<id>.mp4`, scena `pixabay-<id>`, kategoria „Pixabay”, autor
+    i licencja w `scene.json`. Podgląd po najechaniu: wersja `tiny` w `AVPlayerLooper`.
+    - [ ] Sprawdzić z prawdziwym kluczem użytkownika (wyszukiwanie, podgląd, pobranie 4K).
 
 ## Przegląd bezpieczeństwa i prywatności (2026-12-23)
 

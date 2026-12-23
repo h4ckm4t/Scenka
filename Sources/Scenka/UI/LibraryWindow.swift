@@ -174,7 +174,7 @@ final class LibraryModel: ObservableObject {
 
     /// The sidebar: the built-in sources always, the user's own when they have something (YouTube always).
     var sidebarCategories: [SceneCategory] {
-        SceneCategory.allCases.filter { !$0.isUserContent || [.youtube, .shaders, .sites].contains($0) || (counts[$0] ?? 0) > 0 }
+        SceneCategory.allCases.filter { !$0.isUserContent || [.youtube, .shaders, .sites, .pixabay].contains($0) || (counts[$0] ?? 0) > 0 }
     }
 
     // MARK: - Cards
@@ -338,6 +338,7 @@ final class LibraryModel: ObservableObject {
         case .files: return "Plik wideo"
         case .shaders: return ["Shadertoy", source?.author].compactMap { $0 }.joined(separator: " · ")
         case .sites: return WallpaperSite.site(id: source?.type)?.name ?? "Strona z tapetami"
+        case .pixabay: return ["Pixabay", source?.author].compactMap { $0 }.joined(separator: " · ")
         case .online: return [source?.type.capitalized, source?.author].compactMap { $0 }.joined(separator: " · ")
         default: return pkg.title
         }
@@ -432,6 +433,10 @@ final class LibraryModel: ObservableObject {
 
     func openSites() {
         WallpaperSitesWindowController.shared.show()
+    }
+
+    func openPixabay() {
+        PixabayWindowController.shared.show()
     }
 
     func addFile() {
@@ -537,6 +542,11 @@ struct LibraryView: View {
             .padding(.leading, 10)
             Button { model.openSites() } label: {
                 Label("Tapety ze stron…", systemImage: "photo.on.rectangle.angled")
+            }
+            .buttonStyle(.link)
+            .padding(.leading, 10)
+            Button { model.openPixabay() } label: {
+                Label("Filmy z Pixabay…", systemImage: "leaf")
             }
             .buttonStyle(.link)
             .padding(.leading, 10)
@@ -656,6 +666,11 @@ struct LibraryView: View {
                 Text("Nie masz jeszcze tapet ze stron.").font(.headline)
                 Text("MoeWalls i MotionBGs: otwórz tapetę, kliknij jej przycisk pobierania, a Scenka doda film.").foregroundStyle(.secondary)
                 Button("Otwórz strony z tapetami…") { model.openSites() }
+            } else if case .category(let category) = model.section, category == .pixabay {
+                Image(systemName: "leaf").font(.system(size: 40)).foregroundStyle(.secondary)
+                Text("Nie masz jeszcze filmów z Pixabay.").font(.headline)
+                Text("Darmowe filmy: przyroda, miasta, kosmos, tła. Potrzebny Twój darmowy klucz API Pixabay.").foregroundStyle(.secondary)
+                Button("Szukaj filmów na Pixabay…") { model.openPixabay() }
             } else {
                 Text("Pusto.").foregroundStyle(.secondary)
             }

@@ -286,9 +286,11 @@ public final class VideoImporter: Sendable {
         let input = EncodeInput(path: file.path, headers: [:], start: start, length: end - start,
                                 width: probe.width, height: probe.height, fps: probe.fps)
         let name = file.deletingPathExtension().lastPathComponent
-        // A wallpaper site's video is named after the site and the wallpaper.
+        // A downloaded video is named after where it came from: a wallpaper site's
+        // scene after the wallpaper, Pixabay's after the video's number (the file name).
         let site = options.source.flatMap { $0.type == "file" ? nil : $0.type }
-        let sceneID = Self.sceneID(prefix: site ?? "file", base: site.flatMap { _ in options.source?.title } ?? name, range: nil)
+        let base = WallpaperSite.site(id: site) != nil ? (options.source?.title ?? name) : name
+        let sceneID = Self.sceneID(prefix: site ?? "file", base: base, range: nil)
         let folder = work.appendingPathComponent(sceneID)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try await encode(input, options: options, ffmpeg: ffmpeg, into: folder, progress: progress)

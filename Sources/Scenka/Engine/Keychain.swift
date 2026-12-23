@@ -27,6 +27,7 @@ enum Keychain {
             kSecAttrAccount as String: account,
         ]
         SecItemDelete(base as CFDictionary)
+        defer { NotificationCenter.default.post(name: changed, object: account) }
         guard let value, !value.isEmpty else { return true }
         var add = base
         add[kSecValueData as String] = Data(value.utf8)
@@ -36,5 +37,8 @@ enum Keychain {
 }
 
 extension Keychain {
+    /// Posted after a write; the object is the account.
+    static let changed = Notification.Name("local.scenka.keychain-changed")
     static let shadertoyAccount = "shadertoy-api-key"
+    static let pixabayAccount = "pixabay-api-key"
 }

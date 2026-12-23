@@ -67,6 +67,7 @@ enum DebugCommands {
         case "settings": return NSApp.windows.first { $0.title == "Ustawienia Scenki" && $0.isVisible }
         case "shadertoy": return NSApp.windows.first { $0.title == "Dodaj shader ze Shadertoy" && $0.isVisible }
         case "sites": return NSApp.windows.first { $0.title == "Tapety ze stron" && $0.isVisible }
+        case "pixabay": return NSApp.windows.first { $0.title == "Filmy z Pixabay" && $0.isVisible }
         case "desktop": return NSApp.windows.first { $0 is DesktopWindow }
         default: return nil
         }

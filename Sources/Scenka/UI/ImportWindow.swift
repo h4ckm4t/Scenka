@@ -176,12 +176,17 @@ final class ImportModel: ObservableObject {
     /// The page a downloaded file came from; it becomes the scene's source.
     private var sourcePage: SceneSource?
 
-    /// The wallpaper site a downloaded file came from.
-    var site: WallpaperSite? { file == nil ? nil : WallpaperSite.site(id: sourcePage?.type) }
+    /// Where a downloaded file came from: a wallpaper site or Pixabay.
+    var sourceName: String? {
+        guard file != nil, let type = sourcePage?.type else { return nil }
+        if let site = WallpaperSite.site(id: type) { return site.name }
+        return type == Pixabay.sourceType ? "Pixabay" : nil
+    }
 
     var windowTitle: String {
         if file == nil { return "Dodaj scenę z YouTube" }
-        return site == nil ? "Dodaj film z dysku" : "Dodaj tapetę"
+        if sourcePage?.type == Pixabay.sourceType { return "Dodaj film z Pixabay" }
+        return sourceName == nil ? "Dodaj film z dysku" : "Dodaj tapetę"
     }
 
     /// A video file: read its length and size, show it like a checked link.
@@ -475,15 +480,15 @@ struct ImportView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let file = model.file {
                 HStack(spacing: 8) {
-                    Image(systemName: model.site == nil ? "film" : "photo.on.rectangle.angled").foregroundStyle(.secondary)
+                    Image(systemName: model.sourceName == nil ? "film" : "arrow.down.circle").foregroundStyle(.secondary)
                     Text(file.lastPathComponent)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if let site = model.site {
-                        Text("z \(site.name)").foregroundStyle(.secondary)
+                    if let name = model.sourceName {
+                        Text("z \(name)").foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if model.site == nil {
+                    if model.sourceName == nil {
                         Button("Inny plik…") { model.chooseFile() }
                             .disabled(model.phase == .importing)
                         Button("Link zamiast pliku") { model.useLinkInstead() }
