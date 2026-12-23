@@ -51,6 +51,12 @@ APPEX="$APP/Contents/Extensions/ScenkaWallpaper.appex"
 mkdir -p "$APPEX/Contents/MacOS"
 cp "$EXT_BUILD/ScenkaWallpaper" "$APPEX/Contents/MacOS/ScenkaWallpaper"
 cp "$ROOT/Extension/Info.plist" "$APPEX/Contents/Info.plist"
+
+# Wersja release bez symboli debugowania: linker zapisuje w nich pełne ścieżki
+# plików pośrednich, czyli katalog domowy osoby, która budowała aplikację.
+if [[ $CONFIG == release ]]; then
+  strip -S -x "$APP/Contents/MacOS/Scenka" "$APPEX/Contents/MacOS/ScenkaWallpaper"
+fi
 codesign --force --sign - --entitlements "$ROOT/Extension/ScenkaWallpaper.entitlements" "$APPEX"
 
 codesign --force --sign - "$APP"
