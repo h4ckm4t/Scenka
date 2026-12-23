@@ -33,13 +33,14 @@ enum WebContentRules {
 }
 
 /// Serves scene files to WKWebView under `scenka-scene://scene/<path>`.
-/// No access outside the scene folder.
+/// No access outside the scene folder, also not through a symbolic link
+/// inside it (paths are compared after resolving links).
 final class SceneSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "scenka-scene"
     private let root: URL
 
     init(root: URL) {
-        self.root = root.standardizedFileURL
+        self.root = root.resolvingSymlinksInPath().standardizedFileURL
     }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
@@ -48,7 +49,7 @@ final class SceneSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let relative = url.path.removingPercentEncoding ?? url.path
-        let file = root.appendingPathComponent(relative).standardizedFileURL
+        let file = root.appendingPathComponent(relative).resolvingSymlinksInPath().standardizedFileURL
         guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
             let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: [:])!
             urlSchemeTask.didReceive(response)
@@ -266,8 +267,14 @@ final class WebSceneRenderer: NSObject, SceneRenderer, WKNavigationDelegate, WKS
         let allowNetwork = pkg.manifest.web?.allowNetwork ?? false
         WebContentRules.whenReady { [weak self] in
             guard let self, !self.stopped, let url = self.pageURL else { return }
-            if !allowNetwork, let rules = WebContentRules.blockNetwork {
-                self.webView.configuration.userContentController.add(rules)
+            if !allowNetwork {
+                if let rules = WebContentRules.blockNetwork {
+                    self.webView.configuration.userContentController.add(rules)
+                } else if !self.pkg.isBundled {
+                    // Without the rules the page would reach the network: only Scenka's own scenes may run then.
+                    Log.render.error("Web \(self.pkg.id, privacy: .public): brak reguł offline, nie wczytuję")
+                    return
+                }
             }
             Log.render.info("Web: \(url.absoluteString, privacy: .public)")
             self.webView.load(URLRequest(url: url))

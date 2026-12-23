@@ -24,7 +24,9 @@ enum DebugCommands {
             Log.app.error("scenka://debug jest wyłączone (defaults debugCommands)")
             return
         }
-        let name = query["name"] ?? "shot"
+        // The name becomes a file name in Cache/Snapshots: letters, digits, - and _ only.
+        let cleaned = String((query["name"] ?? "").filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }.prefix(60))
+        let name = cleaned.isEmpty ? "shot" : cleaned
         switch query["do"] {
         case "shot":
             if let id = query["window"] {

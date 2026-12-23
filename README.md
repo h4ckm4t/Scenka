@@ -247,11 +247,28 @@ kurtyna.
 
 ## Prywatność i sieć
 
-Scenka nie zbiera żadnych danych. Z siecią łączy się tylko po filmy Apple (serwery Apple),
+Scenka nie zbiera żadnych danych i nic nie wysyła o Tobie. Z siecią łączy się tylko po filmy Apple (serwery Apple),
 po filmy, miniatury, transmisje i filmy grane z sieci z YouTube (yt-dlp i sam proces
 Scenki). Strony WebGL grają
 offline. Zapora w stylu [LuLu](https://objective-see.org/products/lulu.html) musi przepuścić
 Scenkę oraz yt-dlp i ffmpeg.
+
+- **Schowek:** okno importu wpisuje link ze schowka, ale od macOS 15.4 najpierw pyta system,
+  czy w schowku jest adres. Inna zawartość schowka (hasło, wiadomość) nie jest czytana.
+- **Logi:** tytuły filmów, adresy i ścieżki są w logach systemowych oznaczone jako prywatne,
+  więc nie trafiają do archiwów diagnostycznych, które wysyłasz Apple albo dołączasz
+  do zgłoszeń.
+- **Linki `scenka://`:** nawet otwarte przez obcą stronę tylko przełączają sceny
+  z biblioteki, pauzują albo wypełniają okno importu, którego i tak nie da się zatwierdzić
+  bez kliknięcia.
+- **Adresy do yt-dlp i ffmpeg:** tylko `http(s)://`, a yt-dlp dostaje je po `--`, więc
+  żaden adres (także z pliku `scene.json`) nie zostanie odczytany jako opcja programu.
+- **Sceny WebGL:** grają bez dostępu do sieci i widzą tylko pliki ze swojego folderu, także
+  przez dowiązania symboliczne. Scena może poprosić o sieć w `scene.json`
+  (`web.allowNetwork`), więc sceny z nieznanych źródeł traktuj jak programy.
+- **Aplikacja** jest podpisana z hardened runtime (system nie wczyta do niej obcych
+  bibliotek), a rozszerzenie ekranu blokady działa w piaskownicy i może tylko czytać
+  folder Scenki i filmy Apple.
 
 ## Budowanie ze źródeł
 

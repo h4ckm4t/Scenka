@@ -191,6 +191,7 @@ public final class StreamCache {
 
     private nonisolated static func download(_ job: Job, maxBytes: Int64,
                                              progress: @escaping @Sendable (Double) -> Void) async -> DownloadResult {
+        guard WebLink.isWeb(job.page) else { return .failed("to nie jest link http(s)") }
         guard let ytDlp = ExternalTools.locate().ytDlp else { return .failed("brak yt-dlp") }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let tooLarge = OSAllocatedUnfairLock(initialState: false)
@@ -203,7 +204,7 @@ public final class StreamCache {
                 "--progress-template",
                 "download:SCENKA %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
                 "-o", folder.appendingPathComponent("\(job.id).%(ext)s").path,
-                job.page,
+                "--", job.page,
             ], captureStdout: false) { line, _ in
                 if line.contains("max-filesize") { tooLarge.withLock { $0 = true } }
                 guard line.hasPrefix("SCENKA ") else { return }

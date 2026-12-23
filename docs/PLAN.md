@@ -167,6 +167,34 @@ Rodzaje (`kind`):
   nakładki (zegar, data, pogoda z Open-Meteo, „teraz odtwarzane”, nazwy miejsc w Aerials),
   sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.
 
+## Przegląd bezpieczeństwa i prywatności (2026-12-23)
+
+Poprawione:
+- Wersja do pobrania bez symboli debugowania (linker zapisywał w nich ścieżkę katalogu
+  domowego); DMG 0.3.0 z taką ścieżką usunięty z GitHuba.
+- yt-dlp: wszystkie adresy po `--` i tylko `http(s)://` (`WebLink`), także adresy ze
+  `scene.json` i z metadanych filmu (miniatura, `webpage_url`, adres strumienia), więc
+  wartość typu `--exec=…` nie może stać się opcją.
+- Sceny WebGL: ścieżki porównywane po rozwinięciu dowiązań symbolicznych; scena użytkownika
+  bez skompilowanych reguł offline się nie wczytuje.
+- `scenka://set?shot=`: tylko identyfikatory w rodzaju `HK_B005_C011` (wcześniej `../`
+  w identyfikatorze trafiało do ścieżek pamięci podręcznej).
+- Polecenia testowe: nazwy plików zrzutów bez `/` i `..`; `snapshot-import`,
+  `snapshot-library` i `dump-menu` tylko z przełącznikiem `debugCommands`.
+- Schowek czytany tylko wtedy, gdy system wykryje w nim adres (macOS 15.4+).
+- Logi: tytuły, adresy i ścieżki jako prywatne; identyfikatory scen zostają jawne
+  do diagnostyki.
+- Hardened runtime w podpisie ad hoc (aplikacja i rozszerzenie).
+
+Zostaje (świadomie albo na później):
+- [ ] Podpis Developer ID i notaryzacja (bez nich DMG wymaga `xattr`).
+- [ ] `install.sh` buduje z gałęzi `main`; można przypiąć do najnowszego wydania.
+- [ ] Sceny od innych osób (Shadertoy, strony z tapetami): przed pierwszym uruchomieniem
+  sceny WebGL z `allowNetwork` pytać użytkownika.
+- yt-dlp czyta treści z sieci, więc trzeba go aktualizować (`brew upgrade yt-dlp`).
+- `scenka://import` z linkiem do YouTube czy Vimeo od razu sprawdza film (same metadane,
+  bez pobierania); import i tak wymaga kliknięcia.
+
 ## Co bierzemy z którego projektu
 
 | Pomysł | Skąd |

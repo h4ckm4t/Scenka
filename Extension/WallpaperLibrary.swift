@@ -59,7 +59,7 @@ final class WallpaperLibrary: @unchecked Sendable {
            let index = try? JSONDecoder().decode(WallpaperIndex.self, from: data) {
             loaded = index.items.filter { $0.videoURL != nil }
         } else {
-            extLog("Brak listy tapet: \(Self.indexFile.path)")
+            extLog("Brak listy tapet (Scenka/wallpapers.json)")
         }
         lock.lock()
         storage = loaded

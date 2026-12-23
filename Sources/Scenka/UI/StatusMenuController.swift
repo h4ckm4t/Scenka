@@ -89,7 +89,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         walk(menu, 0)
         let text = lines.joined(separator: "\n")
         try? text.write(to: Paths.snapshots.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
-        Log.app.info("Menu (\(lines.count, privacy: .public) pozycji): \(Paths.snapshots.path, privacy: .public)/menu.txt")
+        Log.app.info("Menu (\(lines.count, privacy: .public) pozycji): Cache/Snapshots/menu.txt")
     }
 
     private func updateIcon() {

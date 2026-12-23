@@ -133,7 +133,7 @@ enum SystemWallpaper {
             return
         }
         notify_post(listChanged)
-        Log.engine.info("Lista tapet systemowych: \(items.count, privacy: .public) (\(items.map(\.title).joined(separator: ", "), privacy: .public))")
+        Log.engine.info("Lista tapet systemowych: \(items.count, privacy: .public) (\(items.map(\.title).joined(separator: ", "), privacy: .private))")
     }
 
     private static var desktopToken: Int32 = -1

@@ -238,6 +238,10 @@ final class WallpaperEngine {
 
     /// Shows one of Apple's films from the catalog (a preset when there is one).
     func setAerial(_ shot: String, displayUUID: String? = nil) {
+        guard AerialStore.isShotID(shot) else {
+            Log.engine.error("Nieprawidłowy identyfikator filmu Apple")
+            return
+        }
         guard let pkg = library.scenes.first(where: { $0.category == .apple }) else { return }
         if let preset = pkg.presets.first(where: { $0.values?["asset"]?.queryString == shot }) {
             setScene(pkg.id, preset: preset.id, displayUUID: displayUUID)
@@ -415,7 +419,7 @@ final class WallpaperEngine {
                 if let image {
                     let url = Paths.snapshots.appendingPathComponent("\(sceneID)-\(preset)-\(index).png")
                     if PNGWriter.writePNG(image, to: url) { written.append(url) }
-                    Log.engine.info("Migawka: \(url.path, privacy: .public) \(image.width, privacy: .public)×\(image.height, privacy: .public)")
+                    Log.engine.info("Migawka: \(url.lastPathComponent, privacy: .public) \(image.width, privacy: .public)×\(image.height, privacy: .public)")
                 } else {
                     Log.engine.error("Migawka nieudana: \(sceneID, privacy: .public)")
                 }

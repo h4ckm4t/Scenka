@@ -35,8 +35,12 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
             model.prefill(file: file)
         } else if let link {
             model.prefill(link: link, start: start, probe: ImportModel.isKnownVideoSite(link))
-        } else if let copied = NSPasteboard.general.string(forType: .string), ImportModel.looksLikeLink(copied) {
-            model.prefill(link: copied, start: nil, probe: false)
+        } else {
+            Task { @MainActor [weak model] in
+                guard let copied = await Self.linkOnClipboard(), let model,
+                      model.link.isEmpty, model.file == nil else { return }
+                model.prefill(link: copied, start: nil, probe: false)
+            }
         }
         let hosting = NSHostingView(rootView: ImportView(model: model))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 600),
@@ -50,6 +54,19 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
         self.model = model
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// A link on the clipboard. Since macOS 15.4 the system first says whether
+    /// the clipboard holds a web address without handing over its contents, so
+    /// anything else there (a password, a message) is never read.
+    private static func linkOnClipboard() async -> String? {
+        let board = NSPasteboard.general
+        if #available(macOS 15.4, *) {
+            guard let found = try? await board.detectedPatterns(for: [\.probableWebURL]),
+                  found.contains(\.probableWebURL) else { return nil }
+        }
+        guard let text = board.string(forType: .string), ImportModel.looksLikeLink(text) else { return nil }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Test aid: the window's content as a PNG in the snapshots folder.
@@ -68,7 +85,7 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
                     .write(to: Paths.snapshots.appendingPathComponent("import-window-swiftui.png"))
             }
         }
-        Log.app.info("Migawka okna importu: \(url.path, privacy: .public)")
+        Log.app.info("Migawka okna importu: \(url.lastPathComponent, privacy: .public)")
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -138,7 +155,7 @@ final class ImportModel: ObservableObject {
 
     nonisolated static func looksLikeLink(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !t.contains(" ") && (t.hasPrefix("https://") || t.hasPrefix("http://")) && t.count < 500
+        return t.count < 2000 && WebLink.isWeb(t)
     }
 
     func prefill(link: String, start: Double?, probe: Bool = true) {
@@ -286,7 +303,7 @@ final class ImportModel: ObservableObject {
     }
 
     private func apply(_ info: RemoteVideoInfo) {
-        Log.app.info("Import: \(info.title, privacy: .public) · \(info.duration.map(TimeCode.format) ?? "na żywo", privacy: .public)")
+        Log.app.info("Import: \(info.title, privacy: .private) · \(info.duration.map(TimeCode.format) ?? "na żywo", privacy: .public)")
         self.info = info
         title = info.title
         stage = nil

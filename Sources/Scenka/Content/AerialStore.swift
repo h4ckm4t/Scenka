@@ -32,6 +32,12 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
         .appendingPathComponent("Library/Application Support/com.apple.wallpaper/aerials", isDirectory: true)
     static var cacheFolder: URL { Paths.cache.appendingPathComponent("Aerials", isDirectory: true) }
 
+    /// Shot ids look like `HK_B005_C011`. Anything else (e.g. `../` from a
+    /// `scenka://set?shot=` link) never becomes part of a file path.
+    nonisolated static func isShotID(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 64 && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
+    }
+
     /// Downloads in progress: shotID → 0…1 (main thread).
     private(set) var downloads: [String: Double] = [:]
     /// Called on the main thread when a download progresses, ends or fails.
@@ -118,6 +124,7 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
 
     /// The downloaded file in Scenka's cache (the one "Usuń pobrany film" removes).
     func ownFile(_ shotID: String) -> URL? {
+        guard Self.isShotID(shotID) else { return nil }
         let own = Self.cacheFolder.appendingPathComponent("\(shotID).mov")
         return FileManager.default.fileExists(atPath: own.path) ? own : nil
     }
@@ -139,6 +146,7 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
 
     /// The video on disk, if there is one.
     func localFile(_ shotID: String) -> URL? {
+        guard Self.isShotID(shotID) else { return nil }
         let fm = FileManager.default
         let own = Self.cacheFolder.appendingPathComponent("\(shotID).mov")
         if fm.fileExists(atPath: own.path) { return own }
@@ -188,6 +196,10 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
     func fetch(_ shotID: String, fallbackURL: URL?, completion: @escaping (URL?) -> Void) {
         if let file = localFile(shotID) {
             completion(file)
+            return
+        }
+        guard Self.isShotID(shotID) else {
+            completion(nil)
             return
         }
         guard let url = manifest[shotID]?.url ?? fallbackURL else {

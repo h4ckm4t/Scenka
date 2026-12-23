@@ -44,15 +44,15 @@ enum URLCommands {
             engine.reloadLibrary()
         case "snapshot":
             engine.writeSnapshots()
-        case "snapshot-import":
-            MainActor.assumeIsolated { ImportWindowController.shared.writeSnapshot() }
+        case "snapshot-import":   // test aids below: only with the debug switch on
+            MainActor.assumeIsolated { if DebugCommands.enabled { ImportWindowController.shared.writeSnapshot() } }
         case "library":
             let section = query["section"].flatMap(SceneCategory.init(rawValue:)).map { LibraryModel.Section.category($0) }
             MainActor.assumeIsolated { LibraryWindowController.shared.show(section: section) }
-        case "dump-menu":   // test aid: the menu as text in Cache/Snapshots/menu.txt
-            StatusMenuController.current?.dumpToLog()
+        case "dump-menu":   // the menu as text in Cache/Snapshots/menu.txt
+            MainActor.assumeIsolated { if DebugCommands.enabled { StatusMenuController.current?.dumpToLog() } }
         case "snapshot-library":
-            MainActor.assumeIsolated { LibraryWindowController.shared.writeSnapshot() }
+            MainActor.assumeIsolated { if DebugCommands.enabled { LibraryWindowController.shared.writeSnapshot() } }
         case "debug":   // test aids, off unless `defaults write local.scenka.app debugCommands -bool true`
             MainActor.assumeIsolated { DebugCommands.handle(query) }
         case "fps":
@@ -65,7 +65,7 @@ enum URLCommands {
                 ImportWindowController.shared.show(link: link, start: start)
             }
         default:
-            Log.app.error("Nieznane polecenie: \(url.absoluteString, privacy: .public)")
+            Log.app.error("Nieznane polecenie: \(command, privacy: .public)")
         }
     }
 }

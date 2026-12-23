@@ -57,9 +57,11 @@ cp "$ROOT/Extension/Info.plist" "$APPEX/Contents/Info.plist"
 if [[ $CONFIG == release ]]; then
   strip -S -x "$APP/Contents/MacOS/Scenka" "$APPEX/Contents/MacOS/ScenkaWallpaper"
 fi
-codesign --force --sign - --entitlements "$ROOT/Extension/ScenkaWallpaper.entitlements" "$APPEX"
+# Hardened runtime (także w podpisie ad hoc): system nie wczyta do Scenki obcych
+# bibliotek (DYLD_INSERT_LIBRARIES) ani niepodpisanego kodu.
+codesign --force --sign - --options runtime --entitlements "$ROOT/Extension/ScenkaWallpaper.entitlements" "$APPEX"
 
-codesign --force --sign - "$APP"
+codesign --force --sign - --options runtime "$APP"
 echo "Zbudowano: $APP"
 
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister

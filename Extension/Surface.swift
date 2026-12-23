@@ -79,7 +79,7 @@ final class Surface {
         itemID = item?.id
         still = item.flatMap { WallpaperLibrary.shared.stillImage(for: $0) }
         if let still { contentSize = CGSize(width: still.width, height: still.height) }
-        extLog("Powierzchnia: \(item?.title ?? "brak tapety") (\(item?.fit.mode ?? "-"))")
+        extLog("Powierzchnia (\(item?.fit.mode ?? "-")):", private: item?.title ?? "brak tapety")
 
         backdrop.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
         if item?.fit.mode == "fitBlur", let still, let sample = StillFrames.sample(from: still, blurred: true) {
@@ -158,7 +158,7 @@ final class Surface {
             let invalidate = NSSelectorFromString("invalidate")
             if self.context.responds(to: invalidate) { self.context.perform(invalidate) }
             remove()
-            extLog("Powierzchnia zamknięta: \(self.item?.title ?? "-")")
+            extLog("Powierzchnia zamknięta:", private: self.item?.title ?? "-")
         }
         teardown = work
         Surfaces.queue.asyncAfter(deadline: .now() + seconds, execute: work)

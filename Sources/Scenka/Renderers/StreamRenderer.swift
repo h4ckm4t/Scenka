@@ -98,7 +98,7 @@ final class StreamRenderer: NSObject, SceneRenderer {
             } catch {
                 guard let self, !self.stopped else { return }
                 self.resolving = false
-                Log.render.error("\(live ? "Transmisja" : "Film z sieci", privacy: .public) \(page, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                Log.render.error("\(live ? "Transmisja" : "Film z sieci", privacy: .public) \(page, privacy: .private): \(error.localizedDescription, privacy: .public)")
                 self.retryLater()
             }
         }

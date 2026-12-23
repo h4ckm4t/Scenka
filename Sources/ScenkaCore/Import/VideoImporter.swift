@@ -94,6 +94,7 @@ public enum ImportError: LocalizedError {
     case badMetadata
     case liveNotDownloadable
     case invalidRange
+    case badLink
 
     public var errorDescription: String? {
         switch self {
@@ -108,6 +109,8 @@ public enum ImportError: LocalizedError {
             return "To transmisja na żywo: dodaj ją jako transmisję, nie jako film."
         case .invalidRange:
             return "Koniec fragmentu musi być po jego początku."
+        case .badLink:
+            return "To nie wygląda na link (https://…)."
         }
     }
 }
@@ -130,9 +133,10 @@ public final class VideoImporter: Sendable {
     // MARK: - Probe
 
     public func probe(_ link: String) async throws -> RemoteVideoInfo {
+        guard WebLink.isWeb(link) else { throw ImportError.badLink }
         guard let ytDlp = tools.ytDlp else { throw ImportError.missingTools(["yt-dlp"]) }
         let output = try await ProcessRunner.run(ytDlp, [
-            "-J", "--no-playlist", "--no-warnings", "-f", Self.formatSelector, link,
+            "-J", "--no-playlist", "--no-warnings", "-f", Self.formatSelector, "--", link,
         ])
         guard output.status == 0, let data = output.stdout.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -144,6 +148,7 @@ public final class VideoImporter: Sendable {
     /// The video's thumbnail as a JPEG file, fetched by yt-dlp (which already
     /// has network access, unlike the app behind a strict firewall).
     public func fetchThumbnail(_ info: RemoteVideoInfo) async throws -> URL {
+        guard WebLink.isWeb(info.webpageURL) else { throw ImportError.badLink }
         guard let ytDlp = tools.ytDlp else { throw ImportError.missingTools(["yt-dlp"]) }
         let folder = Paths.cache.appendingPathComponent("Thumbnails", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -154,7 +159,7 @@ public final class VideoImporter: Sendable {
         var arguments = ["--skip-download", "--no-playlist", "--no-warnings", "--write-thumbnail",
                          "--convert-thumbnails", "jpg", "-o", base.path + ".%(ext)s"]
         if let ffmpeg = tools.ffmpeg { arguments += ["--ffmpeg-location", ffmpeg.deletingLastPathComponent().path] }
-        let output = try await ProcessRunner.run(ytDlp, arguments + [info.webpageURL])
+        let output = try await ProcessRunner.run(ytDlp, arguments + ["--", info.webpageURL])
         guard output.status == 0, FileManager.default.fileExists(atPath: jpeg.path) else {
             throw ImportError.toolFailed("yt-dlp", output.stderrTail)
         }
@@ -178,10 +183,11 @@ public final class VideoImporter: Sendable {
             height: (json["height"] as? NSNumber)?.intValue,
             fps: (json["fps"] as? NSNumber)?.doubleValue,
             isLive: isLive,
-            webpageURL: (json["webpage_url"] as? String) ?? link,
-            thumbnailURL: json["thumbnail"] as? String,
+            webpageURL: (json["webpage_url"] as? String).flatMap { WebLink.isWeb($0) ? $0 : nil } ?? link,
+            // Metadata comes from the site: only web addresses, never file:// or other schemes.
+            thumbnailURL: (json["thumbnail"] as? String).flatMap { WebLink.isWeb($0) ? $0 : nil },
             extractor: ((json["extractor_key"] as? String) ?? (json["extractor"] as? String) ?? "web").lowercased(),
-            mediaURL: json["url"] as? String,
+            mediaURL: (json["url"] as? String).flatMap { WebLink.isWeb($0) ? $0 : nil },
             httpHeaders: headers
         )
         info.sourceLink = link
@@ -345,6 +351,7 @@ public final class VideoImporter: Sendable {
         _ link: String, ytDlp: URL, ffmpeg: URL, into work: URL,
         progress: @escaping @Sendable (ImportStage) -> Void
     ) async throws -> URL {
+        guard WebLink.isWeb(link) else { throw ImportError.badLink }
         let output = try await ProcessRunner.run(ytDlp, [
             "--no-playlist", "--no-warnings", "--newline", "--no-mtime",
             "-f", Self.formatSelector,
@@ -352,7 +359,7 @@ public final class VideoImporter: Sendable {
             "--progress-template",
             "download:SCENKA %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
             "-o", work.appendingPathComponent("source.%(ext)s").path,
-            link,
+            "--", link,
         ], captureStdout: false) { line, _ in
             guard line.hasPrefix("SCENKA ") else { return }
             let parts = line.split(separator: " ").dropFirst().map { Double($0) }
