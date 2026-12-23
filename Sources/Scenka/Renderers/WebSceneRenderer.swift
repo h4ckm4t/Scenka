@@ -34,13 +34,18 @@ enum WebContentRules {
 
 /// Serves scene files to WKWebView under `scenka-scene://scene/<path>`.
 /// No access outside the scene folder, also not through a symbolic link
-/// inside it (paths are compared after resolving links).
+/// inside it (paths are compared after resolving links). `/__scenka/<file>`
+/// comes from the app's own `Web` folder (shared players, read-only).
 final class SceneSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "scenka-scene"
+    private static let sharedPrefix = "/__scenka/"
     private let root: URL
+    private let shared: URL?
 
     init(root: URL) {
         self.root = root.resolvingSymlinksInPath().standardizedFileURL
+        self.shared = Bundle.main.resourceURL?.appendingPathComponent("Web", isDirectory: true)
+            .resolvingSymlinksInPath().standardizedFileURL
     }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
@@ -48,9 +53,14 @@ final class SceneSchemeHandler: NSObject, WKURLSchemeHandler {
             urlSchemeTask.didFailWithError(URLError(.badURL))
             return
         }
-        let relative = url.path.removingPercentEncoding ?? url.path
-        let file = root.appendingPathComponent(relative).resolvingSymlinksInPath().standardizedFileURL
-        guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
+        var relative = url.path.removingPercentEncoding ?? url.path
+        var base = root
+        if relative.hasPrefix(Self.sharedPrefix), let shared {
+            base = shared
+            relative = String(relative.dropFirst(Self.sharedPrefix.count))
+        }
+        let file = base.appendingPathComponent(relative).resolvingSymlinksInPath().standardizedFileURL
+        guard file.path.hasPrefix(base.path + "/"), let data = try? Data(contentsOf: file) else {
             let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: [:])!
             urlSchemeTask.didReceive(response)
             urlSchemeTask.didFinish()
@@ -196,6 +206,11 @@ final class WebSceneRenderer: NSObject, SceneRenderer, WKNavigationDelegate, WKS
     private var loaded = false
     private var maxFPS = 60
     private var blurRadius: CGFloat = 0
+    /// Pages that asked for the cursor (`web.pointer`) get it about 30 times a second while it moves.
+    private var pointerTimer: Timer?
+    private var lastPointer: (x: Double, y: Double, active: Bool)?
+    /// Errors from the page (the Shadertoy window shows them).
+    var onPageError: ((String) -> Void)?
 
     init(pkg: ScenePackage, values: [String: ParamValue]) throws {
         guard pkg.manifest.entry != nil else { throw RendererError.missingEntry(pkg.id) }
@@ -235,6 +250,7 @@ final class WebSceneRenderer: NSObject, SceneRenderer, WKNavigationDelegate, WKS
         let level = body["level"] as? String ?? "log"
         let text = body["text"] as? String ?? ""
         if level == "error" {
+            onPageError?(text)
             Log.render.error("JS [\(self.pkg.id, privacy: .public)]: \(text, privacy: .public)")
         } else {
             Log.render.info("JS [\(self.pkg.id, privacy: .public)] \(level, privacy: .public): \(text, privacy: .public)")
@@ -321,8 +337,33 @@ final class WebSceneRenderer: NSObject, SceneRenderer, WKNavigationDelegate, WKS
         webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('scenka:fps', { detail: \(maxFPS) }))", completionHandler: nil)
     }
 
+    private func startPointer() {
+        guard pkg.manifest.web?.pointer == true, pointerTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.sendPointer() }
+        RunLoop.main.add(timer, forMode: .common)
+        pointerTimer = timer
+    }
+
+    private func sendPointer() {
+        guard loaded, !paused, let window = webView.window, let sample = CursorTracker.shared.sample() else { return }
+        let local = webView.convert(window.convertPoint(fromScreen: sample.location), from: nil)
+        let bounds = webView.bounds
+        let x = Double(local.x / max(1, bounds.width)), y = Double(1 - local.y / max(1, bounds.height))
+        let inside = (0...1).contains(x) && (0...1).contains(y)
+        let active = sample.active && inside
+        // Only changes go to the page, and only while the cursor counts (or just stopped counting).
+        if let last = lastPointer, last.x == x, last.y == y, last.active == active { return }
+        if !active, lastPointer?.active != true { return }
+        lastPointer = (x, y, active)
+        let script = String(format: "window.dispatchEvent(new CustomEvent('scenka:pointer', { detail: { x: %.5f, y: %.5f, active: %@ } }))",
+                            x, y, active ? "true" : "false")
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
     func stop() {
         stopped = true
+        pointerTimer?.invalidate()
+        pointerTimer = nil
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "scenka")
@@ -362,6 +403,7 @@ final class WebSceneRenderer: NSObject, SceneRenderer, WKNavigationDelegate, WKS
         loaded = true
         sendFPS()
         if blurRadius > 0 { applyBlur() }
+        startPointer()
         // WebGL needs a moment for its first frames: only then the crossfade (and a possible pause).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             guard let self, !self.stopped else { return }

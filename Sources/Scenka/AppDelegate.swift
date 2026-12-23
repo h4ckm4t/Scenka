@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             ImportWindowController.shared.engine = engine
             LibraryWindowController.shared.engine = engine
+            ShadertoyWindowController.shared.engine = engine
             SettingsWindowController.shared.engine = engine
             SceneThumbnails.shared.library = engine.library
             SceneBaker.shared.library = engine.library

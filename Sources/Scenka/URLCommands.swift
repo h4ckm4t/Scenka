@@ -11,6 +11,7 @@ import ScenkaCore
 ///     open -g "scenka://set?shot=HK_B005_C011"                  # any film from Apple's catalog
 ///     open "scenka://library?section=apple"                     # the library window (apple, youtube, live…)
 ///     open "scenka://settings"                                  # the settings window
+///     open "scenka://shadertoy?url=https://www.shadertoy.com/view/…"  # the shader window, prefilled
 ///     open -g "scenka://effects?dim=0.4&blur=0.5"               # dimming and blur of the scene on screen (0…1)
 ///
 /// Any web page can open such a link too, so it only does harmless things:
@@ -54,6 +55,23 @@ enum URLCommands {
             MainActor.assumeIsolated { LibraryWindowController.shared.show(section: section) }
         case "dump-menu":   // the menu as text in Cache/Snapshots/menu.txt
             MainActor.assumeIsolated { if DebugCommands.enabled { StatusMenuController.current?.dumpToLog() } }
+        case "shadertoy":   // only opens the window; adding needs a click
+            let link = query["url"].flatMap { Shadertoy.shaderID(from: $0) != nil ? $0 : nil }
+            MainActor.assumeIsolated { ShadertoyWindowController.shared.show(link: link, fetch: false) }
+        case "shadertoy-test":   // test aid: preview code from a file, state to the log
+            MainActor.assumeIsolated {
+                guard DebugCommands.enabled else { return }
+                if let path = query["api"], let data = FileManager.default.contents(atPath: path) {
+                    ShadertoyWindowController.shared.testAPI(data)
+                } else if let add = query["add"] {
+                    ShadertoyWindowController.shared.testAdd(setAsWallpaper: add == "set")
+                } else if let path = query["path"], let code = try? String(contentsOfFile: path, encoding: .utf8) {
+                    ShadertoyWindowController.shared.testCode(code, name: query["name"] ?? "Test")
+                } else {
+                    ShadertoyWindowController.shared.logState()
+                    ShadertoyWindowController.shared.writeSnapshot()
+                }
+            }
         case "settings":   // the settings window
             MainActor.assumeIsolated { SettingsWindowController.shared.show() }
         case "snapshot-settings":

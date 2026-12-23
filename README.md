@@ -37,6 +37,8 @@
 - **YouTube i pliki:** wklejasz link (YouTube, Vimeo i wszystko, co zna yt-dlp) albo upuszczasz
   plik. Wybierasz fragment, kadr na ekranie 21:9 albo 16:9, a Scenka robi płynną pętlę w HEVC.
   Cały film może też grać prosto z sieci: rusza od razu, a w tle zapisuje się na dysku w 4K.
+- **Shadery ze Shadertoy:** link (przez oficjalne API, z Twoim darmowym kluczem) albo wklejony
+  kod, z podglądem przed dodaniem. Bufory A–D, tekstury i kursor jako iMouse.
 - **Transmisje na żywo:** YouTube Live i kamery internetowe grają bez pobierania, na przykład
   Ziemia z ISS.
 - **Ekran blokady i wygaszacz:** pozycja „Jak na pulpicie” w Ustawieniach systemowych pokazuje
@@ -193,6 +195,29 @@ ze strumienia, bez pobierania całości.
 
 Import z YouTube jest przeznaczony do użytku prywatnego. Szanuj prawa autorów filmów.
 
+## Shadery ze Shadertoy
+
+Menu › „Dodaj shader ze Shadertoy…” (albo „Dodaj shader…” w bibliotece) otwiera okno
+z dwiema drogami:
+
+- **Link:** wklejasz `https://www.shadertoy.com/view/…`, a Scenka pobiera shader przez
+  [oficjalne API](https://www.shadertoy.com/howto) razem z teksturami i miniaturą. API wymaga
+  darmowego klucza: zaloguj się na shadertoy.com i utwórz aplikację w
+  [Your Apps](https://www.shadertoy.com/myapps). Klucz wpisujesz raz (w oknie albo
+  w Ustawieniach) i trafia do pęku kluczy macOS. Przez API działają tylko shadery, które
+  autor opublikował jako „Public + API”.
+- **Wklejony kod:** kod z zakładki Image (funkcja `mainImage`) dla pozostałych shaderów.
+
+Przed dodaniem widzisz podgląd na żywo i ewentualne błędy kompilacji. Shader trafia do
+biblioteki w sekcji „Shadery” z autorem i licencją (domyślna licencja Shadertoy to
+CC BY-NC-SA 3.0, czyli do użytku niekomercyjnego, z podaniem autora).
+
+Shader gra offline we wspólnym odtwarzaczu WebGL2 Scenki (`Resources/Web/shadertoy.js`):
+bufory A–D, tekstury, klawiatura (nic nie wciśnięte), `iMouse` za kursorem nad pulpitem.
+Muzyka, wideo, kamera, cubemapy i tekstury 3D są czarne. Obraz startuje w 3/4 rozdzielczości
+i sam maleje (do 1/3), gdy shader nie nadąża z klatkami. Shadery nie trafiają jeszcze na
+ekran blokady (to przyjdzie z nagrywaniem scen WebGL).
+
 ## Transmisje na żywo
 
 Scena `kind: stream`, np. dodana z linku `https://www.youtube.com/@NASA/live`, gra strumień HLS
@@ -243,6 +268,7 @@ open "scenka://library?section=apple"      # biblioteka (apple, youtube, live, f
 open -g "scenka://pause"                   # też: resume, toggle, next, reload
 open -g "scenka://fps?value=30"
 open -g "scenka://effects?dim=0.4&blur=0.5"   # efekty sceny na pulpicie (0–1)
+open "scenka://shadertoy?url=https://www.shadertoy.com/view/…"   # okno shaderów z linkiem
 open -g "scenka://snapshot"                # migawki do …/Scenka/Cache/Snapshots
 ```
 
@@ -295,7 +321,8 @@ kurtyna.
 
 Scenka nie zbiera żadnych danych i nic nie wysyła o Tobie. Z siecią łączy się tylko po filmy Apple (serwery Apple),
 po filmy, miniatury, transmisje i filmy grane z sieci z YouTube (yt-dlp i sam proces
-Scenki), a przy włączonej pogodzie po prognozę z Open-Meteo. Strony WebGL grają
+Scenki), przy włączonej pogodzie po prognozę z Open-Meteo, a przy dodawaniu shadera do
+Shadertoy (z Twoim kluczem API). Strony WebGL grają
 offline. Zapora w stylu [LuLu](https://objective-see.org/products/lulu.html) musi przepuścić
 Scenkę oraz yt-dlp i ffmpeg.
 

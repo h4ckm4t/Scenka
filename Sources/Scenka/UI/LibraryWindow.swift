@@ -174,7 +174,7 @@ final class LibraryModel: ObservableObject {
 
     /// The sidebar: the built-in sources always, the user's own when they have something (YouTube always).
     var sidebarCategories: [SceneCategory] {
-        SceneCategory.allCases.filter { !$0.isUserContent || $0 == .youtube || (counts[$0] ?? 0) > 0 }
+        SceneCategory.allCases.filter { !$0.isUserContent || $0 == .youtube || $0 == .shaders || (counts[$0] ?? 0) > 0 }
     }
 
     // MARK: - Cards
@@ -336,6 +336,7 @@ final class LibraryModel: ObservableObject {
         case .youtube: return source?.author.map { "YouTube · \($0)" } ?? "YouTube"
         case .live: return "Na żywo · " + (source?.author ?? source?.type ?? "transmisja")
         case .files: return "Plik wideo"
+        case .shaders: return ["Shadertoy", source?.author].compactMap { $0 }.joined(separator: " · ")
         case .online: return [source?.type.capitalized, source?.author].compactMap { $0 }.joined(separator: " · ")
         default: return pkg.title
         }
@@ -422,6 +423,10 @@ final class LibraryModel: ObservableObject {
 
     func addFromYouTube() {
         ImportWindowController.shared.show()
+    }
+
+    func addShader() {
+        ShadertoyWindowController.shared.show()
     }
 
     func addFile() {
@@ -517,6 +522,11 @@ struct LibraryView: View {
             .padding(.leading, 10)
             Button { model.addFile() } label: {
                 Label("Dodaj film z dysku…", systemImage: "folder")
+            }
+            .buttonStyle(.link)
+            .padding(.leading, 10)
+            Button { model.addShader() } label: {
+                Label("Dodaj shader…", systemImage: "wand.and.stars")
             }
             .buttonStyle(.link)
             .padding(.leading, 10)
@@ -626,6 +636,11 @@ struct LibraryView: View {
                 Image(systemName: "play.rectangle").font(.system(size: 40)).foregroundStyle(.secondary)
                 Text("Nie masz jeszcze filmów z YouTube.").font(.headline)
                 Button("Dodaj z YouTube…") { model.addFromYouTube() }
+            } else if case .category(let category) = model.section, category == .shaders {
+                Image(systemName: "wand.and.stars").font(.system(size: 40)).foregroundStyle(.secondary)
+                Text("Nie masz jeszcze shaderów.").font(.headline)
+                Text("Animacje ze Shadertoy: z linku (z kluczem API) albo z wklejonego kodu.").foregroundStyle(.secondary)
+                Button("Dodaj shader…") { model.addShader() }
             } else {
                 Text("Pusto.").foregroundStyle(.secondary)
             }

@@ -33,6 +33,7 @@ cp "$BIN/Scenka" "$APP/Contents/MacOS/Scenka"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"   # scripts/make-icon.swift
 rsync -a --delete --exclude '.DS_Store' "$ROOT/Resources/Scenes/" "$APP/Contents/Resources/Scenes/"
+rsync -a --delete --exclude '.DS_Store' "$ROOT/Resources/Web/" "$APP/Contents/Resources/Web/"   # shared web players (Shadertoy)
 
 # Rozszerzenie com.apple.wallpaper (uruchamia je systemowy WallpaperAgent).
 # Punkt wejścia to NSExtensionMain z Foundation, jak w Xcode: dopiero on

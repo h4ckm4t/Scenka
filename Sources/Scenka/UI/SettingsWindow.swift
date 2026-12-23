@@ -189,6 +189,22 @@ final class SettingsModel: ObservableObject {
                 })
     }
 
+    @Published var shadertoyKeyDraft = ""
+    @Published private(set) var hasShadertoyKey = Keychain.read(Keychain.shadertoyAccount)?.isEmpty == false
+
+    func saveShadertoyKey() {
+        let key = shadertoyKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        Keychain.write(Keychain.shadertoyAccount, key)
+        shadertoyKeyDraft = ""
+        hasShadertoyKey = true
+    }
+
+    func removeShadertoyKey() {
+        Keychain.write(Keychain.shadertoyAccount, nil)
+        hasShadertoyKey = false
+    }
+
     func recordAll() {
         SceneBaker.shared.recordAll()
         reload()
@@ -327,6 +343,29 @@ struct SettingsView: View {
                 Text("Filmy z sieci")
             } footer: {
                 Note("Cały film z YouTube gra od razu z sieci i zapisuje się na dysku. Gdy brakuje miejsca, znikają najdawniej oglądane.")
+            }
+
+            Section {
+                if model.hasShadertoyKey {
+                    LabeledContent("Klucz API") {
+                        HStack {
+                            Text("zapisany w pęku kluczy").foregroundStyle(.secondary)
+                            Button("Usuń") { model.removeShadertoyKey() }
+                        }
+                    }
+                } else {
+                    LabeledContent("Klucz API") {
+                        HStack {
+                            SecureField("", text: $model.shadertoyKeyDraft).onSubmit { model.saveShadertoyKey() }
+                            Button("Zapisz") { model.saveShadertoyKey() }.disabled(model.shadertoyKeyDraft.isEmpty)
+                        }
+                    }
+                }
+                Button("Dodaj shader ze Shadertoy…") { ShadertoyWindowController.shared.show() }
+            } header: {
+                Text("Shadertoy")
+            } footer: {
+                Note("Darmowy klucz: zaloguj się na shadertoy.com i utwórz aplikację w „Your Apps” (shadertoy.com/myapps). Klucz trafia tylko do Shadertoy, przy pobieraniu shadera.")
             }
 
             Section {

@@ -144,6 +144,8 @@ public struct WebOptions: Codable, Sendable, Hashable {
     public var allowNetwork: Bool?
     /// Whether to send parameters as `key=value` in the query (as Rezmason/matrix expects).
     public var paramsAsQuery: Bool?
+    /// Whether the page gets the cursor (`scenka:pointer` events, Shadertoy's iMouse).
+    public var pointer: Bool?
 }
 
 public struct GlyphAtlasOptions: Codable, Sendable, Hashable {

@@ -59,7 +59,7 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
     /// A link on the clipboard. Since macOS 15.4 the system first says whether
     /// the clipboard holds a web address without handing over its contents, so
     /// anything else there (a password, a message) is never read.
-    private static func linkOnClipboard() async -> String? {
+    static func linkOnClipboard() async -> String? {
         let board = NSPasteboard.general
         if #available(macOS 15.4, *) {
             guard let found = try? await board.detectedPatterns(for: [\.probableWebURL]),

@@ -15,6 +15,8 @@ public enum SceneCategory: String, CaseIterable, Sendable, Hashable {
     case files
     /// Videos from other sites yt-dlp knows (Vimeo, Dailymotion…).
     case online
+    /// Shaders from Shadertoy (or pasted GLSL).
+    case shaders
 
     public var title: String {
         switch self {
@@ -24,6 +26,7 @@ public enum SceneCategory: String, CaseIterable, Sendable, Hashable {
         case .live: return "Na żywo"
         case .files: return "Moje filmy"
         case .online: return "Filmy z sieci"
+        case .shaders: return "Shadery"
         }
     }
 
@@ -36,6 +39,7 @@ public enum SceneCategory: String, CaseIterable, Sendable, Hashable {
         case .live: return "antenna.radiowaves.left.and.right"
         case .files: return "film"
         case .online: return "globe"
+        case .shaders: return "wand.and.stars"
         }
     }
 
@@ -43,7 +47,7 @@ public enum SceneCategory: String, CaseIterable, Sendable, Hashable {
     public var isUserContent: Bool {
         switch self {
         case .animations, .apple: return false
-        case .youtube, .live, .files, .online: return true
+        case .youtube, .live, .files, .online, .shaders: return true
         }
     }
 }
@@ -55,7 +59,7 @@ extension ScenePackage {
             guard !manifest.isLiveStream else { return .live }
             return manifest.source?.type == "youtube" ? .youtube : .online
         case .metal, .web:
-            return .animations
+            return manifest.source?.type == "shadertoy" ? .shaders : .animations
         case .video:
             switch manifest.source?.type {
             case "aerial": return .apple

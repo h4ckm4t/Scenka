@@ -43,6 +43,8 @@ enum DebugCommands {
             let width = query["w"].flatMap(Double.init) ?? window.frame.width
             let height = query["h"].flatMap(Double.init) ?? window.frame.height
             window.setFrame(NSRect(x: screen.frame.minX + x, y: screen.frame.maxY - y - height, width: width, height: height), display: true)
+        case "close":
+            query["window"].flatMap(window(_:))?.close()
         case "record-all":
             SceneBaker.shared.recordAll()
         case "allow":
@@ -60,6 +62,7 @@ enum DebugCommands {
         case "library": return NSApp.windows.first { $0.title == "Biblioteka Scenki" && $0.isVisible }
         case "import": return NSApp.windows.first { $0.title.hasPrefix("Dodaj") && $0.isVisible }
         case "settings": return NSApp.windows.first { $0.title == "Ustawienia Scenki" && $0.isVisible }
+        case "shadertoy": return NSApp.windows.first { $0.title == "Dodaj shader ze Shadertoy" && $0.isVisible }
         case "desktop": return NSApp.windows.first { $0 is DesktopWindow }
         default: return nil
         }

@@ -212,6 +212,20 @@ Rodzaje (`kind`):
     komórce kilka znaków). Zginanie kolumn odrzucone: rozciągało znaki. Soft Motion:
     trzecie, jaśniejsze światło za kursorem. Test: `scenka://pointer-shot?x=&y=`.
   - [ ] Dźwięk z Maca i kliknięcia (na razie niewybrane).
+  - [x] Shadertoy (2026-12-23, wybór użytkownika: link + kod). Oficjalne API
+    (`/api/v1/shaders/<id>?key=`) z kluczem użytkownika w pęku kluczy; curl dostaje od
+    Cloudflare stronę „Just a moment”, URLSession dostaje JSON. Shadery bez „Public + API”:
+    wklejony kod (nie obchodzimy wyboru autora). Scena = `kind: web`, `source.type:
+    shadertoy`, kategoria „Shadery”; folder: `shader.json`, `textures/`, `thumb.jpg`,
+    `index.html` z `/__scenka/shadertoy.js` (wspólny odtwarzacz z paczki aplikacji, serwowany
+    przez `SceneSchemeHandler`). Odtwarzacz: WebGL2, bufory A–D w podwójnych teksturach
+    RGBA32F (RGBA16F bez filtrowania float), samplery WebGL2 według ustawień wejść,
+    klawiatura 256×3 z zerami, cubemap/3D/media czarne, czas bez skoków po pauzie,
+    `iMouse` z `scenka:pointer` (`web.pointer`), rozdzielczość 3/4 CSS malejąca do 1/3.
+    Okno z podglądem na żywo i błędami kompilacji. Sprawdzone: wklejony kod, odpowiedź API
+    z buforem (ślad przez sprzężenie zwrotne), tekstura z powtarzaniem i mipmapą.
+    - [ ] Sprawdzić z prawdziwym kluczem API użytkownika.
+    - [ ] Shadery na ekranie blokady (razem z nagrywaniem scen WebGL).
 
 ## Przegląd bezpieczeństwa i prywatności (2026-12-23)
 
