@@ -12,11 +12,13 @@ final class DisplayController {
     let overlay: OverlayView
 
     private(set) var renderer: SceneRenderer?
+    /// The current scene's view with its dimming and blur.
+    private var host: SceneHost?
     private(set) var selection: SceneSelection?
     private(set) var sceneTitle: String?
     /// What is on screen now: a changed manifest (fit, parameters) reloads the scene.
     private var shownManifest: SceneManifest?
-    private var outgoing: [SceneRenderer] = []
+    private var outgoing: [(renderer: SceneRenderer, host: SceneHost)] = []
     private var occlusionToken: NSObjectProtocol?
 
     /// Whether any part of the desktop on this display is visible (no full-screen app on top, etc.).
@@ -63,8 +65,11 @@ final class DisplayController {
     }
 
     /// Shows a scene. Unless `force` is set, does nothing when the same scene with the same settings is already playing.
-    func show(_ pkg: ScenePackage, selection: SceneSelection, paused: Bool, fps: Int, force: Bool = false) {
-        if !force, selection == self.selection, renderer != nil, shownManifest == pkg.manifest { return }
+    func show(_ pkg: ScenePackage, selection: SceneSelection, effects: SceneEffects, paused: Bool, fps: Int, force: Bool = false) {
+        if !force, selection == self.selection, renderer != nil, shownManifest == pkg.manifest {
+            applyEffects(effects)
+            return
+        }
         guard let content = window.contentView else { return }
 
         let next: SceneRenderer
@@ -78,27 +83,28 @@ final class DisplayController {
         self.selection = selection
         self.sceneTitle = pkg.title
         self.shownManifest = pkg.manifest
-        if let old = renderer { outgoing.append(old) }
+        if let old = renderer, let oldHost = host { outgoing.append((old, oldHost)) }
         renderer = next
 
         let view = next.view
-        view.frame = content.bounds
-        view.autoresizingMask = [.width, .height]
         view.wantsLayer = true
-        view.alphaValue = 0
-        content.addSubview(view)
+        let host = SceneHost(frame: content.bounds, renderer: next)
+        host.apply(effects)
+        host.alphaValue = 0
+        self.host = host
+        content.addSubview(host)
         // The new scene goes on top of the old one; the overlay stays above both.
         content.addSubview(overlay, positioned: .above, relativeTo: nil)
         overlay.apply(sceneLook: OverlayLook.suggested(
             by: pkg, values: pkg.resolvedValues(presetID: selection.presetID, overrides: selection.overrides)))
 
         var revealed = false
-        let reveal = { [weak self, weak next] in
-            guard let self, let next, !revealed, self.renderer === next else { return }
+        let reveal = { [weak self, weak next, weak host] in
+            guard let self, let next, let host, !revealed, self.renderer === next else { return }
             revealed = true
             NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.8
-                next.view.animator().alphaValue = 1
+                host.animator().alphaValue = 1
             }, completionHandler: { [weak self] in
                 self?.retireOutgoing()
             })
@@ -115,6 +121,12 @@ final class DisplayController {
 
     func setPaused(_ paused: Bool) {
         renderer?.setPaused(paused)
+    }
+
+    /// Dimming and blur of the scene on screen (the new values right away).
+    func applyEffects(_ effects: SceneEffects) {
+        guard let host, host.effects != effects.clamped else { return }
+        host.apply(effects)
     }
 
     func setFPS(_ fps: Int) {
@@ -153,6 +165,8 @@ final class DisplayController {
         if let occlusionToken { NotificationCenter.default.removeObserver(occlusionToken) }
         renderer?.stop()
         renderer = nil
+        host?.removeFromSuperview()
+        host = nil
         retireOutgoing()
         window.orderOut(nil)
         window.close()
@@ -160,8 +174,8 @@ final class DisplayController {
 
     private func retireOutgoing() {
         for old in outgoing {
-            old.stop()
-            old.view.removeFromSuperview()
+            old.renderer.stop()
+            old.host.removeFromSuperview()
         }
         outgoing.removeAll()
     }

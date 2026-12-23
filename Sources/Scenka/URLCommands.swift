@@ -11,9 +11,11 @@ import ScenkaCore
 ///     open -g "scenka://set?shot=HK_B005_C011"                  # any film from Apple's catalog
 ///     open "scenka://library?section=apple"                     # the library window (apple, youtube, live…)
 ///     open "scenka://settings"                                  # the settings window
+///     open -g "scenka://effects?dim=0.4&blur=0.5"               # dimming and blur of the scene on screen (0…1)
 ///
 /// Any web page can open such a link too, so it only does harmless things:
-/// switching to a scene already in the library, pausing, a snapshot to the cache.
+/// switching to a scene already in the library, its dimming and blur, pausing,
+/// a snapshot to the cache.
 /// `scenka://import?url=…&t=…` (browser bookmarklet) only opens the import
 /// window, prefilled; the import itself has to be confirmed there.
 enum URLCommands {
@@ -62,6 +64,15 @@ enum URLCommands {
             MainActor.assumeIsolated { if DebugCommands.enabled { LibraryWindowController.shared.writeSnapshot() } }
         case "debug":   // test aids, off unless `defaults write local.scenka.app debugCommands -bool true`
             MainActor.assumeIsolated { DebugCommands.handle(query) }
+        case "effects":
+            let dim = query["dim"].flatMap(Double.init)
+            let blur = query["blur"].flatMap(Double.init)
+            for target in engine.effectTargets {
+                engine.setEffects(target.key) { effects in
+                    if let dim { effects.dim = dim }
+                    if let blur { effects.blur = blur }
+                }
+            }
         case "fps":
             if let value = query["value"].flatMap(Int.init), [30, 60].contains(value) { engine.setSmoothFPS(value) }
         case "import":

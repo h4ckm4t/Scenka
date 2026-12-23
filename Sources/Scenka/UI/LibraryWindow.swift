@@ -85,6 +85,8 @@ struct LibraryItem: Identifiable, Hashable {
     let link: String?
     var download: Download = .notNeeded
     var isCurrent = false
+    /// The card has dimming or blur of its own.
+    var hasEffects = false
     /// Animations: the video loop for the lock screen.
     var recording: SceneBaker.State?
 }
@@ -286,7 +288,15 @@ final class LibraryModel: ObservableObject {
                         || $0.subtitle.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
                 }
             }
-            for index in items.indices { items[index].isCurrent = current.contains(items[index].id) }
+            for index in items.indices {
+                items[index].isCurrent = current.contains(items[index].id)
+                if !engine.config.effects.isEmpty {
+                    let item = items[index]
+                    let selection = SceneSelection(sceneID: item.sceneID, presetID: item.presetID,
+                                                   overrides: item.shot.map { ["asset": .string($0)] })
+                    items[index].hasEffects = engine.config.effects[engine.effectsKey(selection)] != nil
+                }
+            }
             return items.isEmpty ? nil : LibraryGroup(id: group.id, title: group.title, items: items)
         }
         self.groups = groups
@@ -677,6 +687,14 @@ struct LibraryView: View {
     private func badges(_ item: LibraryItem) -> some View {
         HStack(spacing: 4) {
             if item.isCurrent { badge("Na pulpicie", color: .accentColor) }
+            if item.hasEffects {
+                Image(systemName: "circle.lefthalf.filled")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(5)
+                    .background(Circle().fill(Color.black.opacity(0.55)))
+                    .help("Ma własne efekty obrazu (przyciemnienie, rozmycie)")
+            }
             if item.category == .live { badge("● Na żywo", color: .red) }
             if item.recording == .ready {
                 Image(systemName: "lock.fill")
@@ -729,6 +747,10 @@ struct LibraryView: View {
             ForEach(model.displays, id: \.uuid) { display in
                 Button("Tylko na: \(display.name)") { model.activate(item, display: display.uuid) }
             }
+        }
+        Button("Efekty obrazu…") {
+            if !item.isCurrent { model.activate(item) }
+            MainActor.assumeIsolated { SettingsWindowController.shared.show() }
         }
         if let recording = item.recording {
             Divider()

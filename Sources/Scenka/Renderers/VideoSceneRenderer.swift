@@ -30,6 +30,7 @@ final class VideoSceneRenderer: NSObject, SceneRenderer {
     private var looper: AVPlayerLooper?
     private let playerLayer = AVPlayerLayer()
     private var backdropLayer: AVPlayerLayer?
+    private var blurRadius: CGFloat = 0
     private var videoSize: CGSize?
     private var readyObservation: NSKeyValueObservation?
     private var paused = false
@@ -86,6 +87,16 @@ final class VideoSceneRenderer: NSObject, SceneRenderer {
             guard layer.isReadyForDisplay else { return }
             DispatchQueue.main.async { self?.reportReady() }
         }
+    }
+
+    func setBlur(_ radius: CGFloat) -> Bool {
+        blurRadius = radius
+        playerLayer.filters = blurFilters(radius)
+        if let backdropLayer {
+            // The blurred sides stay at least as soft as the picture between them.
+            backdropLayer.filters = blurFilters(max(36, radius))
+        }
+        return true
     }
 
     func start() {

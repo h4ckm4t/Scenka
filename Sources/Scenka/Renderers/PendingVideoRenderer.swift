@@ -4,7 +4,7 @@ import ScenkaCore
 /// Shows a still picture while the video is being fetched (e.g. downloaded
 /// from Apple's servers), then fades the video in over it.
 final class PendingVideoRenderer: NSObject, SceneRenderer {
-    private let container = NSView()
+    private let container = VideoContainerView()
     var view: NSView { container }
     var onReady: (() -> Void)?
 
@@ -12,6 +12,9 @@ final class PendingVideoRenderer: NSObject, SceneRenderer {
     private let placeholder: NSImage?
     private let fetch: (@escaping (URL?) -> Void) -> Void
     private var inner: VideoSceneRenderer?
+    /// The still picture under the video, blurred with it.
+    private var still = CALayer()
+    private var blurRadius: CGFloat = 0
     private var paused = false
     private var maxFPS = 60
     private var stopped = false
@@ -23,9 +26,16 @@ final class PendingVideoRenderer: NSObject, SceneRenderer {
         super.init()
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.black.cgColor
-        container.layer?.contents = self.placeholder
-        container.layer?.contentsGravity = fit.mode == .fill ? .resizeAspectFill : .resizeAspect
         container.layer?.masksToBounds = true
+        still = makeStillLayer(self.placeholder, fit: fit)
+        container.layer?.addSublayer(still)
+        container.onLayout = { [weak self] in
+            guard let self else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.still.frame = self.container.bounds
+            CATransaction.commit()
+        }
     }
 
     func start() {
@@ -45,6 +55,7 @@ final class PendingVideoRenderer: NSObject, SceneRenderer {
         view.autoresizingMask = [.width, .height]
         view.alphaValue = 0
         container.addSubview(view)
+        _ = video.setBlur(blurRadius)
         video.onReady = { [weak view] in
             DispatchQueue.main.async {
                 NSAnimationContext.runAnimationGroup { context in
@@ -71,6 +82,13 @@ final class PendingVideoRenderer: NSObject, SceneRenderer {
     func stop() {
         stopped = true
         inner?.stop()
+    }
+
+    func setBlur(_ radius: CGFloat) -> Bool {
+        blurRadius = radius
+        still.filters = blurFilters(radius)
+        _ = inner?.setBlur(radius)
+        return true
     }
 
     func snapshot(_ completion: @escaping (CGImage?) -> Void) {

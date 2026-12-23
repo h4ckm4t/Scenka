@@ -10,7 +10,7 @@ import ScenkaCore
 /// expire after a few hours, so it fetches a fresh one every few hours (live)
 /// and whenever playback breaks.
 final class StreamRenderer: NSObject, SceneRenderer {
-    private let container = NSView()
+    private let container = VideoContainerView()
     var view: NSView { container }
     var onReady: (() -> Void)?
 
@@ -22,6 +22,9 @@ final class StreamRenderer: NSObject, SceneRenderer {
     private let fit: SceneFit
     private let placeholder: NSImage?
     private var inner: VideoSceneRenderer?
+    /// The still picture under the video, blurred with it.
+    private var still = CALayer()
+    private var blurRadius: CGFloat = 0
     private var paused = false
     private var stopped = false
     private var resolving = false
@@ -39,9 +42,16 @@ final class StreamRenderer: NSObject, SceneRenderer {
         super.init()
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.black.cgColor
-        container.layer?.contents = self.placeholder
-        container.layer?.contentsGravity = fit.mode == .fill ? .resizeAspectFill : .resizeAspect
         container.layer?.masksToBounds = true
+        still = makeStillLayer(self.placeholder, fit: fit)
+        container.layer?.addSublayer(still)
+        container.onLayout = { [weak self] in
+            guard let self else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.still.frame = self.container.bounds
+            CATransaction.commit()
+        }
     }
 
     func start() {
@@ -130,6 +140,7 @@ final class StreamRenderer: NSObject, SceneRenderer {
         view.autoresizingMask = [.width, .height]
         view.alphaValue = 0
         container.addSubview(view)
+        _ = video.setBlur(blurRadius)
         video.onReady = { [weak view, weak old] in
             DispatchQueue.main.async {
                 NSAnimationContext.runAnimationGroup({ context in
@@ -172,6 +183,13 @@ final class StreamRenderer: NSObject, SceneRenderer {
         refreshTimer?.invalidate()
         refreshTimer = nil
         inner?.stop()
+    }
+
+    func setBlur(_ radius: CGFloat) -> Bool {
+        blurRadius = radius
+        still.filters = blurFilters(radius)
+        _ = inner?.setBlur(radius)
+        return true
     }
 
     func snapshot(_ completion: @escaping (CGImage?) -> Void) {

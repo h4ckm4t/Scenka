@@ -44,7 +44,10 @@
 - **Biblioteka** z podglądami wszystkich scen, wyszukiwarką i przeciąganiem plików.
 - **Nakładki:** zegar, data i pogoda na tapecie, pod ikonami. Na Matrixie świecą w kolorze
   deszczu kodu, na filmach wyglądają jak zegar na ekranie blokady.
-- **Ustawienia (⌘,)** z przełącznikami nakładek, energii, ekranu blokady i miejsca na filmy.
+- **Efekty obrazu:** przyciemnienie i rozmycie, osobno dla każdej sceny, np. przygaszony
+  jasny film Apple przy zwykłym Matrixie.
+- **Ustawienia (⌘,)** z przełącznikami nakładek, efektów, energii, ekranu blokady i miejsca
+  na filmy.
 - **Oszczędzanie energii:** pauza przy blokadzie, uśpieniu, wygaszaczu, aplikacji na pełnym
   ekranie, w trybie niskiego zużycia energii i przy wysokiej temperaturze. Na baterii
   animacje grają w 30 kl./s.
@@ -237,11 +240,12 @@ open -g "scenka://set?shot=HK_B005_C011"   # dowolny film z katalogu Apple
 open "scenka://library?section=apple"      # biblioteka (apple, youtube, live, files, animations)
 open -g "scenka://pause"                   # też: resume, toggle, next, reload
 open -g "scenka://fps?value=30"
+open -g "scenka://effects?dim=0.4&blur=0.5"   # efekty sceny na pulpicie (0–1)
 open -g "scenka://snapshot"                # migawki do …/Scenka/Cache/Snapshots
 ```
 
 Link może otworzyć każda strona internetowa, więc linki robią tylko nieszkodliwe rzeczy:
-przełączają sceny z biblioteki, pauzują, robią migawkę. `scenka://import?url=…` tylko
+przełączają sceny z biblioteki, zmieniają efekty obrazu, pauzują, robią migawkę. `scenka://import?url=…` tylko
 wypełnia okno importu.
 
 ## Nakładki
@@ -256,6 +260,17 @@ albo w Ustawieniach (⌘,), tam też wybierasz róg ekranu i styl:
 Pogoda pochodzi z [Open-Meteo](https://open-meteo.com) (bez klucza i bez konta) i odświeża się
 co 30 minut. Przy pierwszym włączeniu macOS pyta o zgodę na lokalizację; nazwę miejscowości
 podaje mapa Apple. Do Open-Meteo trafia położenie zaokrąglone do ok. 1 km.
+
+## Efekty obrazu
+
+Każda scena (preset animacji, film Apple, Twój film) ma własne przyciemnienie (0–80%)
+i rozmycie. Szybkie wartości są w menu › Efekty obrazu, suwaki w Ustawieniach (⌘,),
+a w bibliotece pod prawym przyciskiem karty jest „Efekty obrazu…”. Karta z efektami ma
+znaczek ◐. Efekty działają tylko na pulpicie: ekran blokady i wygaszacz pokazują czysty
+obraz. Zegar i pogoda zostają ostre.
+
+Linkiem: `open -g "scenka://effects?dim=0.4&blur=0.5"` ustawia efekty sceny, która jest
+teraz na pulpicie (wartości 0–1).
 
 ## Energia
 

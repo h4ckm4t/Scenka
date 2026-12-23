@@ -195,6 +195,7 @@ final class WebSceneRenderer: NSObject, SceneRenderer, WKNavigationDelegate, WKS
     private var stopped = false
     private var loaded = false
     private var maxFPS = 60
+    private var blurRadius: CGFloat = 0
 
     init(pkg: ScenePackage, values: [String: ParamValue]) throws {
         guard pkg.manifest.entry != nil else { throw RendererError.missingEntry(pkg.id) }
@@ -303,6 +304,19 @@ final class WebSceneRenderer: NSObject, SceneRenderer, WKNavigationDelegate, WKS
         if loaded { sendFPS() }
     }
 
+    /// Blur as a CSS filter in the page: WebKit draws the page in its own process,
+    /// so the blur goes where the page is drawn, not on a parent layer.
+    func setBlur(_ radius: CGFloat) -> Bool {
+        blurRadius = radius
+        if loaded { applyBlur() }
+        return true
+    }
+
+    private func applyBlur() {
+        let filter = blurRadius > 0 ? String(format: "blur(%.1fpx)", Double(blurRadius)) : ""
+        webView.evaluateJavaScript("document.documentElement.style.filter = '\(filter)'", completionHandler: nil)
+    }
+
     private func sendFPS() {
         webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('scenka:fps', { detail: \(maxFPS) }))", completionHandler: nil)
     }
@@ -347,6 +361,7 @@ final class WebSceneRenderer: NSObject, SceneRenderer, WKNavigationDelegate, WKS
         guard !stopped else { return }
         loaded = true
         sendFPS()
+        if blurRadius > 0 { applyBlur() }
         // WebGL needs a moment for its first frames: only then the crossfade (and a possible pause).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             guard let self, !self.stopped else { return }

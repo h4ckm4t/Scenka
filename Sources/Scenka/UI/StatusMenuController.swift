@@ -164,6 +164,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(overlayItem())
+        menu.addItem(effectsItem())
         menu.addItem(energyItem())
         menu.addItem(lockScreenItem())
         menu.addItem(ActionItem("Ustawienia…", key: ",") {
@@ -438,6 +439,56 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     /// Clock, date and weather over the wallpaper.
+    /// Dimming and blur of the scene on screen (each scene keeps its own).
+    private func effectsItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Efekty obrazu", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        let targets = engine.effectTargets
+        for (index, target) in targets.enumerated() {
+            if index > 0 { submenu.addItem(.separator()) }
+            let header = NSMenuItem(title: target.title, action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            submenu.addItem(header)
+            let effects = engine.effects(for: target.key)
+
+            let dimItem = NSMenuItem(title: effects.dim < 0.005 ? "Przyciemnienie" : "Przyciemnienie: \(Int((effects.dim * 100).rounded()))%",
+                                     action: nil, keyEquivalent: "")
+            let dimMenu = NSMenu()
+            for (value, title) in [(0.0, "Bez przyciemnienia"), (0.2, "20%"), (0.4, "40%"), (0.6, "60%"), (0.8, "80%")] {
+                dimMenu.addItem(ActionItem(title, checked: abs(effects.dim - value) < 0.05) { [weak self] in
+                    self?.engine.setEffects(target.key) { $0.dim = value }
+                })
+            }
+            dimItem.submenu = dimMenu
+            submenu.addItem(dimItem)
+
+            let blurLevels = [(0.0, "Bez rozmycia"), (0.25, "Lekkie"), (0.5, "Średnie"), (1.0, "Mocne")]
+            let blurName = blurLevels.first { abs(effects.blur - $0.0) < 0.05 }?.1.lowercased() ?? "\(Int((effects.blur * 100).rounded()))%"
+            let blurItem = NSMenuItem(title: effects.blur < 0.005 ? "Rozmycie" : "Rozmycie: \(blurName)", action: nil, keyEquivalent: "")
+            let blurMenu = NSMenu()
+            for (value, title) in blurLevels {
+                blurMenu.addItem(ActionItem(title, checked: abs(effects.blur - value) < 0.05) { [weak self] in
+                    self?.engine.setEffects(target.key) { $0.blur = value }
+                })
+            }
+            blurItem.submenu = blurMenu
+            submenu.addItem(blurItem)
+
+            if !effects.isNone {
+                submenu.addItem(ActionItem("Bez efektów") { [weak self] in
+                    self?.engine.setEffects(target.key) { $0 = SceneEffects() }
+                })
+            }
+        }
+        submenu.addItem(.separator())
+        submenu.addItem(ActionItem("Dokładniej w Ustawieniach…") {
+            MainActor.assumeIsolated { SettingsWindowController.shared.show() }
+        })
+        item.submenu = submenu
+        return item
+    }
+
     private func overlayItem() -> NSMenuItem {
         let item = NSMenuItem(title: "Nakładki", action: nil, keyEquivalent: "")
         let submenu = NSMenu()

@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import ScenkaCore
 
 /// Draws a single scene on a single display.
@@ -12,6 +13,31 @@ protocol SceneRenderer: AnyObject {
     func stop()
     /// A picture of the current frame (tests, thumbnails, the system wallpaper).
     func snapshot(_ completion: @escaping (CGImage?) -> Void)
+    /// Blur on the scene's own layers, for scenes a blur on a parent layer cannot
+    /// reach: with a filter above an AVPlayerLayer the window server draws nothing
+    /// in the whole window. `false`: the scene leaves the blur to `SceneHost`.
+    func setBlur(_ radius: CGFloat) -> Bool
+}
+
+extension SceneRenderer {
+    func setBlur(_ radius: CGFloat) -> Bool { false }
+}
+
+/// A Gaussian blur for a layer's `filters`, or nothing for radius 0.
+func blurFilters(_ radius: CGFloat) -> [CIFilter]? {
+    guard radius > 0, let blur = CIFilter(name: "CIGaussianBlur") else { return nil }
+    blur.setValue(radius, forKey: kCIInputRadiusKey)
+    return [blur]
+}
+
+/// The still picture shown while a video loads, in a layer of its own so it can
+/// be blurred without blurring the video above it.
+func makeStillLayer(_ image: NSImage?, fit: SceneFit) -> CALayer {
+    let layer = CALayer()
+    layer.contents = image
+    layer.contentsGravity = fit.mode == .fill ? .resizeAspectFill : .resizeAspect
+    layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+    return layer
 }
 
 enum RendererError: Error, CustomStringConvertible {

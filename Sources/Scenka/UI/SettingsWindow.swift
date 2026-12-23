@@ -66,6 +66,15 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var recording = false
     @Published private(set) var cacheBytes: Int64 = 0
     @Published private(set) var opensAtLogin = false
+    /// The scenes on screen now, whose effects the window edits.
+    @Published private(set) var effectTargets: [EffectTarget] = []
+    /// Other scenes with effects of their own.
+    @Published private(set) var otherEffects: [EffectTarget] = []
+
+    struct EffectTarget: Identifiable, Hashable {
+        let id: String   // WallpaperEngine.effectsKey
+        let title: String
+    }
 
     init(engine: WallpaperEngine) {
         self.engine = engine
@@ -98,6 +107,36 @@ final class SettingsModel: ObservableObject {
         }
         cacheBytes = StreamCache.shared.totalBytes
         opensAtLogin = SMAppService.mainApp.status == .enabled
+        effectTargets = engine.effectTargets.map { EffectTarget(id: $0.key, title: $0.title) }
+        let onScreen = Set(effectTargets.map(\.id))
+        otherEffects = config.effects.keys.filter { !onScreen.contains($0) }
+            .map { EffectTarget(id: $0, title: engine.effectsTitle($0)) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    func effects(_ key: String) -> SceneEffects {
+        config.effects[key] ?? SceneEffects()
+    }
+
+    /// A slider: the desktop follows while dragging, the value is saved when it is let go.
+    func effect(_ key: String, _ field: WritableKeyPath<SceneEffects, Double>) -> Binding<Double> {
+        Binding(get: { self.effects(key)[keyPath: field] },
+                set: { value in
+                    var effects = self.effects(key)
+                    effects[keyPath: field] = value
+                    self.config.effects[key] = effects
+                    self.engine.setEffects(key, save: false) { $0[keyPath: field] = value }
+                })
+    }
+
+    func saveEffects(_ key: String) {
+        engine.setEffects(key) { _ in }
+        reload()
+    }
+
+    func clearEffects(_ key: String) {
+        engine.setEffects(key) { $0 = SceneEffects() }
+        reload()
     }
 
     // MARK: Changes (the same engine calls as the menu)
@@ -204,6 +243,31 @@ struct SettingsView: View {
             }
 
             Section {
+                if model.effectTargets.isEmpty {
+                    Text("Na pulpicie nie ma teraz żadnej sceny.").foregroundStyle(.secondary)
+                }
+                ForEach(model.effectTargets) { target in
+                    effectRows(target)
+                }
+                if !model.otherEffects.isEmpty {
+                    DisclosureGroup("Inne sceny z efektami (\(model.otherEffects.count))") {
+                        ForEach(model.otherEffects) { target in
+                            LabeledContent(target.title) {
+                                HStack {
+                                    Text(summary(model.effects(target.id))).foregroundStyle(.secondary)
+                                    Button("Usuń") { model.clearEffects(target.id) }
+                                }
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Efekty obrazu")
+            } footer: {
+                Note("Każda scena ma własne efekty; tu ustawiasz scenę, która jest teraz na pulpicie. Działają tylko na pulpicie: ekran blokady i wygaszacz pokazują czysty obraz. Rozmycie zużywa trochę więcej energii.")
+            }
+
+            Section {
                 Toggle("Wstrzymuj, gdy pulpit jest zasłonięty", isOn: model.energy(\.pauseWhenHidden))
                 Toggle("Wstrzymuj na baterii", isOn: model.energy(\.pauseOnBattery))
                 Toggle("Wstrzymuj w trybie niskiego zużycia energii", isOn: model.energy(\.pauseOnLowPower))
@@ -261,5 +325,37 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 480, minHeight: 420)
+    }
+
+    @ViewBuilder
+    private func effectRows(_ target: SettingsModel.EffectTarget) -> some View {
+        let effects = model.effects(target.id)
+        LabeledContent("Scena", value: target.title)
+        LabeledContent("Przyciemnienie") {
+            HStack {
+                Slider(value: model.effect(target.id, \.dim), in: 0...SceneEffects.maxDim) { editing in
+                    if !editing { model.saveEffects(target.id) }
+                }
+                Text("\(Int((effects.dim * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+            }
+        }
+        LabeledContent("Rozmycie") {
+            HStack {
+                Slider(value: model.effect(target.id, \.blur), in: 0...1) { editing in
+                    if !editing { model.saveEffects(target.id) }
+                }
+                Text("\(Int((effects.blur * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+            }
+        }
+        if !effects.isNone {
+            Button("Bez efektów dla tej sceny") { model.clearEffects(target.id) }
+        }
+    }
+
+    private func summary(_ effects: SceneEffects) -> String {
+        var parts: [String] = []
+        if effects.dim >= 0.005 { parts.append("przyciemnienie \(Int((effects.dim * 100).rounded()))%") }
+        if effects.blur >= 0.005 { parts.append("rozmycie \(Int((effects.blur * 100).rounded()))%") }
+        return parts.joined(separator: ", ")
     }
 }

@@ -371,7 +371,60 @@ final class WallpaperEngine {
             manifest.fit = fit
             pkg = ScenePackage(manifest: manifest, folder: pkg.folder, isBundled: pkg.isBundled)
         }
-        controller.show(pkg, selection: selection, paused: shouldPause(controller), fps: effectiveFPS, force: force)
+        controller.show(pkg, selection: selection, effects: effects(for: effectsKey(selection)),
+                        paused: shouldPause(controller), fps: effectiveFPS, force: force)
+    }
+
+    // MARK: - Effects
+
+    /// What the effects belong to: one card of the library. An Apple film, a preset
+    /// of an animation, or a whole scene when it has only one look (videos).
+    func effectsKey(_ selection: SceneSelection) -> String {
+        guard let pkg = library.scene(id: selection.sceneID) else { return selection.sceneID }
+        if let shot = aerialShot(of: selection) { return "\(pkg.id)/\(shot)" }
+        if pkg.presets.count > 1 { return "\(pkg.id)/\(selection.presetID ?? pkg.defaultPresetID ?? "")" }
+        return pkg.id
+    }
+
+    /// "Matrix (Metal) · Klasyczny" for a key of `effectsKey`.
+    func effectsTitle(_ key: String) -> String {
+        let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+        guard let pkg = library.scene(id: parts[0]) else { return key }
+        guard parts.count > 1 else { return pkg.title }
+        if pkg.category == .apple { return "\(pkg.title) · \(AerialStore.shared.name(parts[1]))" }
+        return pkg.preset(parts[1]).map { "\(pkg.title) · \($0.title)" } ?? pkg.title
+    }
+
+    func effects(for key: String) -> SceneEffects {
+        config.effects[key] ?? SceneEffects()
+    }
+
+    /// The scenes on screen now, once each (two displays with the same scene: one entry).
+    var effectTargets: [(key: String, title: String)] {
+        var seen = Set<String>()
+        var result: [(key: String, title: String)] = []
+        for controller in displays.values.sorted(by: { $0.name < $1.name }) {
+            guard let selection = controller.selection else { continue }
+            let key = effectsKey(selection)
+            if seen.insert(key).inserted { result.append((key, title(of: selection))) }
+        }
+        return result
+    }
+
+    /// Dimming and blur of one scene; the displays showing it change at once.
+    /// `save: false` while a slider is being dragged (saved when it is let go).
+    func setEffects(_ key: String, save: Bool = true, _ change: (inout SceneEffects) -> Void) {
+        var effects = effects(for: key)
+        change(&effects)
+        effects = effects.clamped
+        config.effects[key] = effects.isNone ? nil : effects
+        for controller in displays.values {
+            if let selection = controller.selection, effectsKey(selection) == key { controller.applyEffects(effects) }
+        }
+        if save {
+            config.save()
+            changed()
+        }
     }
 
     // MARK: - Pausing and energy

@@ -60,6 +60,7 @@ enum DebugCommands {
         case "library": return NSApp.windows.first { $0.title == "Biblioteka Scenki" && $0.isVisible }
         case "import": return NSApp.windows.first { $0.title.hasPrefix("Dodaj") && $0.isVisible }
         case "settings": return NSApp.windows.first { $0.title == "Ustawienia Scenki" && $0.isVisible }
+        case "desktop": return NSApp.windows.first { $0 is DesktopWindow }
         default: return nil
         }
     }

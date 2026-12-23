@@ -185,7 +185,22 @@ Rodzaje (`kind`):
     miejsce na kopie filmów z sieci, autostart.
   - [ ] Nakładki na ekranie blokady i w wygaszaczu (rozszerzenie rysuje je samo).
   - [ ] „Teraz odtwarzane” i nazwy miejsc w filmach Apple.
-  - [ ] Efekty obrazu: przyciemnienie, rozmycie, tint, winieta, nasycenie.
+  - [x] Efekty obrazu (2026-12-23): przyciemnienie (0–80%) i rozmycie, osobno dla każdej
+    karty biblioteki (klucz `scena/preset` albo `apple-aerials/<film>`), bez automatyki,
+    tylko na pulpicie. Menu › Efekty obrazu, suwaki w Ustawieniach, znaczek ◐ i „Efekty
+    obrazu…” w bibliotece, `scenka://effects?dim=&blur=`. Scena leży w `SceneHost`
+    (czarna warstwa do przyciemnienia); przy rozmyciu wystaje poza ekran o dwa promienie,
+    żeby brzegi nie ciemniały. Promień dla 100%: 2,5% wysokości ekranu (ok. 40 pt).
+    - Metal: `CIGaussianBlur` w `contentFilters` hosta, rysuje go WindowServer.
+      Sprawdzone zrzutem okna: rozmyty Matrix, ostry zegar.
+    - Wideo: filtr nad `AVPlayerLayer` na warstwie nadrzędnej sprawia, że WindowServer
+      nie rysuje nic w całym oknie (zrzut przezroczysty, także zegar). Dlatego filmy
+      rozmywają własne warstwy odtwarzacza (`SceneRenderer.setBlur`), tak jak rozmyte
+      boki w trybie „cały kadr + rozmyte tło”, które działają.
+    - WebGL: filtr CSS `blur()` na elemencie `html` (WebKit rysuje w swoim procesie).
+    - [ ] Sprawdzić na ekranie rozmycie filmu, transmisji i sceny WebGL (zrzut okna
+      wymaga zgody na nagrywanie ekranu, która przepada przy każdej przebudowie).
+  - [ ] Tint, winieta, nasycenie (na później).
   - [ ] Sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.
 
 ## Przegląd bezpieczeństwa i prywatności (2026-12-23)

@@ -70,6 +70,36 @@ public struct OverlaySettings: Codable, Hashable, Sendable {
     }
 }
 
+/// Dimming and blur of one scene on the desktop (not on the lock screen).
+public struct SceneEffects: Codable, Hashable, Sendable {
+    /// Black over the scene, 0…0.8.
+    public var dim: Double = 0
+    /// Blur strength, 0…1 (the radius follows the screen size).
+    public var blur: Double = 0
+
+    public static let maxDim = 0.8
+
+    public init(dim: Double = 0, blur: Double = 0) {
+        self.dim = dim
+        self.blur = blur
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        dim = (try? c.decodeIfPresent(Double.self, forKey: .dim)) ?? 0
+        blur = (try? c.decodeIfPresent(Double.self, forKey: .blur)) ?? 0
+        self = clamped
+    }
+
+    /// Values inside their ranges.
+    public var clamped: SceneEffects {
+        SceneEffects(dim: min(Self.maxDim, max(0, dim.isFinite ? dim : 0)),
+                     blur: min(1, max(0, blur.isFinite ? blur : 0)))
+    }
+
+    public var isNone: Bool { dim < 0.005 && blur < 0.005 }
+}
+
 /// The app settings, saved to `config.json`.
 public struct AppConfig: Codable, Sendable {
     /// Scene on every display that has no scene of its own.
@@ -88,6 +118,9 @@ public struct AppConfig: Codable, Sendable {
     /// Size limit of the copies of videos played from the network, in GB.
     public var streamCacheGB: Double = 20
     public var overlay = OverlaySettings()
+    /// Dimming and blur per scene card (an animation preset, an Apple film, a video),
+    /// keyed by `WallpaperEngine.effectsKey`.
+    public var effects: [String: SceneEffects] = [:]
 
     public init() {}
 
@@ -103,6 +136,7 @@ public struct AppConfig: Codable, Sendable {
         recordForLockScreen = try c.decodeIfPresent(Bool.self, forKey: .recordForLockScreen) ?? d.recordForLockScreen
         streamCacheGB = try c.decodeIfPresent(Double.self, forKey: .streamCacheGB) ?? d.streamCacheGB
         overlay = (try? c.decodeIfPresent(OverlaySettings.self, forKey: .overlay)) ?? d.overlay
+        effects = (try? c.decodeIfPresent([String: SceneEffects].self, forKey: .effects)) ?? d.effects
     }
 
     public static func load() -> AppConfig {
