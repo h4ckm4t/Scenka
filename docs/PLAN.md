@@ -254,7 +254,12 @@ Rodzaje (`kind`):
     `FileDownload` (https, przekierowania tylko na *.pixabay.com, limit 2 GB) do
     `Cache/Downloads/<UUID>/<id>.mp4`, scena `pixabay-<id>`, kategoria „Pixabay”, autor
     i licencja w `scene.json`. Podgląd po najechaniu: wersja `tiny` w `AVPlayerLooper`.
-    - [ ] Sprawdzić z prawdziwym kluczem użytkownika (wyszukiwanie, podgląd, pobranie 4K).
+    - [x] Sprawdzone z kluczem użytkownika (2026-12-23): wybór redakcji, pobranie 4K
+      (3840×2160, 65 MB, 21 s), import z polskim tytułem z tagów i autorem, sprzątanie
+      pobranego pliku. Użytkownik dodał dwa filmy.
+  - [x] Menu główne z „Edycją” (2026-12-23): Scenka działa z paska menu (`.accessory`),
+    a bez menu głównego pola tekstowe nie dostawały ⌘V/⌘C/⌘A/⌘Z (użytkownik nie mógł
+    wkleić klucza). Menu nie jest widoczne, ale jego skróty działają.
 
 ## Przegląd bezpieczeństwa i prywatności (2026-12-23)
 

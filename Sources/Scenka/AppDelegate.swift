@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.engine = engine
         statusMenu = StatusMenuController(engine: engine)
         MainActor.assumeIsolated {
+            MainMenu.install()
             ImportWindowController.shared.engine = engine
             LibraryWindowController.shared.engine = engine
             ShadertoyWindowController.shared.engine = engine
