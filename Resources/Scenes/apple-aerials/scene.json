@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "apple-aerials",
+  "title": "Apple Aerials",
+  "kind": "video",
+  "tags": ["Apple", "Aerial", "film"],
+  "fit": { "mode": "fill" },
+  "params": [
+    { "key": "asset", "type": "string", "label": "Film (shotID z katalogu Apple)" },
+    { "key": "url", "type": "string", "label": "Adres zapasowy" }
+  ],
+  "presets": [
+    { "id": "aurora", "title": "Zorza nad Ameryką Płn.", "values": {
+      "asset": "GMT314_139M_170NC_NORTH_AMERICA_AURORA",
+      "url": "https://sylvan.apple.com/itunes-assets/Aerials116/v4/cb/5b/50/cb5b5035-6701-619f-9065-3d7d0e5fbef4/comp_GMT314_139M_170NC_NORTH_AMERICA_AURORA__COMP_v22_SDR_20181206_v12CC_FRC240fps_sdr_4k_qp18_240p_t2160_tsa.mov" } },
+    { "id": "hong-kong", "title": "Hongkong nocą", "values": {
+      "asset": "HK_B005_C011",
+      "url": "https://sylvan.apple.com/itunes-assets/Aerials116/v4/cb/5b/50/cb5b5035-6701-619f-9065-3d7d0e5fbef4/comp_HK_B005_C011_PSNK_v16_SDR_PS_20180914_FRC_sdr_4k_grover401qp27_240p_t2160_tsa.mov" } },
+    { "id": "palau-jellies", "title": "Meduzy z Palau", "values": {
+      "asset": "PA_A001_C007",
+      "url": "https://sylvan.apple.com/itunes-assets/Aerials116/v4/cb/5b/50/cb5b5035-6701-619f-9065-3d7d0e5fbef4/PA_A001_C007_SDR_20190717_240fps_7c3c9b51-37bd-415e-aee7-c18a096667e4q20_sRGB_tsa.mov" } },
+    { "id": "tahoe", "title": "Jezioro Tahoe", "values": {
+      "asset": "TA_L_002",
+      "url": "https://sylvan.apple.com/itunes-assets/Aerials116/v4/cb/5b/50/cb5b5035-6701-619f-9065-3d7d0e5fbef4/LIGHT02_20250613_V2_sdr_4k_rate12000_240p_t2160_grover74_tsa_MTE-Modified.mov" } },
+    { "id": "iceland", "title": "Islandia", "values": {
+      "asset": "I003_C008",
+      "url": "https://sylvan.apple.com/itunes-assets/Aerials126/v4/ec/eb/c8/ecebc8d2-5486-c2b2-52ae-6f0ab2d6b65f/I003_C008__0623CJ_UHD_SDR_240fps_ace2a32f-f189-4206-ba4c-e395fb1b4ea4q23_sRGB_tsa.mov" } }
+  ],
+  "source": { "type": "aerial", "author": "Apple", "url": "https://aerialscreensaver.github.io" },
+  "credits": "Filmy Apple pobierane z serwerów Apple przy pierwszym wyborze (tak jak w Aerial i w samym macOS)."
+}

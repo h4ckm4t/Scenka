@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "soft-motion",
+  "title": "Soft Motion",
+  "kind": "metal",
+  "entry": "soft-motion.metal",
+  "tags": ["spokojne", "gradient", "Wallnetic"],
+  "fps": 30,
+  "renderScale": 0.5,
+  "params": [
+    { "key": "color1", "type": "color", "label": "Światło 1", "default": "#14ad99" },
+    { "key": "alpha1", "type": "float", "label": "Krycie 1", "min": 0, "max": 1, "default": 0.85 },
+    { "key": "color2", "type": "color", "label": "Światło 2", "default": "#1447b3" },
+    { "key": "alpha2", "type": "float", "label": "Krycie 2", "min": 0, "max": 1, "default": 0.8 },
+    { "key": "background", "type": "color", "label": "Tło", "default": "#060918" },
+    { "key": "period", "type": "float", "label": "Okrążenie (s)", "min": 4, "max": 120, "default": 18 },
+    { "key": "radius", "type": "float", "label": "Promień", "min": 200, "max": 900, "default": 510 },
+    { "key": "orbitX", "type": "float", "label": "Orbita poziomo", "min": 0, "max": 600, "default": 280 },
+    { "key": "orbitY", "type": "float", "label": "Orbita pionowo", "min": 0, "max": 400, "default": 150 }
+  ],
+  "presets": [
+    { "id": "lagoon", "title": "Laguna", "values": { "color1": "#14ad99", "alpha1": 0.85, "color2": "#1447b3", "alpha2": 0.8 } },
+    { "id": "ember", "title": "Żar", "values": { "color1": "#de4714", "alpha1": 0.8, "color2": "#851f5c", "alpha2": 0.75 } },
+    { "id": "aurora", "title": "Zorza", "values": { "color1": "#2694d9", "alpha1": 0.9, "color2": "#8733c2", "alpha2": 0.75 } }
+  ],
+  "source": {
+    "type": "bundled",
+    "url": "https://github.com/fatihkan/wallnetic",
+    "author": "Fatih Kan / Wallnetic",
+    "license": "MIT"
+  },
+  "credits": "Port pakietu Soft Motion z Wallnetic (MIT, © 2024–2026 Fatih Kan)."
+}

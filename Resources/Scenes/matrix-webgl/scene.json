@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "matrix-webgl",
+  "title": "Matrix (WebGL)",
+  "kind": "web",
+  "entry": "web/index.html",
+  "tags": ["matrix", "kod", "webgl"],
+  "credits": "Rezmason/matrix, licencja MIT (web/LICENSE)",
+  "source": { "type": "bundled", "url": "https://github.com/Rezmason/matrix", "author": "Rezmason", "license": "MIT" },
+  "web": { "query": "skipIntro=true&suppressWarnings=true", "paramsAsQuery": true, "allowNetwork": false },
+  "params": [
+    { "key": "version", "type": "choice", "label": "Wersja",
+      "options": ["classic", "3d", "resurrections", "operator", "megacity", "trinity", "morpheus", "nightmare", "paradise", "palimpsest", "twilight", "bugs"],
+      "default": "classic" },
+    { "key": "resolution", "type": "float", "label": "Rozdzielczość", "min": 0.25, "max": 1, "default": 0.75 },
+    { "key": "fps", "type": "float", "label": "Klatki na sekundę", "min": 15, "max": 60, "default": 60 },
+    { "key": "numColumns", "type": "int", "label": "Liczba kolumn", "min": 20, "max": 300 },
+    { "key": "fallSpeed", "type": "float", "label": "Prędkość opadania", "min": 0.05, "max": 3 },
+    { "key": "cycleSpeed", "type": "float", "label": "Zmiana glifów", "min": 0, "max": 0.2 },
+    { "key": "bloomStrength", "type": "float", "label": "Poświata", "min": 0, "max": 1.5 }
+  ],
+  "defaultPreset": "classic",
+  "presets": [
+    { "id": "classic", "title": "Klasyczny", "values": { "version": "classic" } },
+    { "id": "3d", "title": "3D", "values": { "version": "3d" } },
+    { "id": "resurrections", "title": "Resurrections", "values": { "version": "resurrections" } },
+    { "id": "operator", "title": "Operator (fale)", "values": { "version": "operator" } },
+    { "id": "megacity", "title": "Megacity", "values": { "version": "megacity" } },
+    { "id": "trinity", "title": "Trinity", "values": { "version": "trinity" } },
+    { "id": "morpheus", "title": "Morpheus", "values": { "version": "morpheus" } },
+    { "id": "nightmare", "title": "Koszmar", "values": { "version": "nightmare" } },
+    { "id": "paradise", "title": "Raj", "values": { "version": "paradise" } },
+    { "id": "palimpsest", "title": "Palimpsest", "values": { "version": "palimpsest" } },
+    { "id": "twilight", "title": "Zmierzch", "values": { "version": "twilight" } },
+    { "id": "bugs", "title": "Robaki", "values": { "version": "bugs" } }
+  ]
+}

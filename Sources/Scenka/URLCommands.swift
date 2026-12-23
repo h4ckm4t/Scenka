@@ -1,0 +1,56 @@
+import AppKit
+import ScenkaCore
+
+/// `scenka://` links: control from Terminal, Shortcuts, scripts and the browser.
+///
+///     open -g "scenka://set?id=matrix-webgl&preset=3d"          # every display
+///     open -g "scenka://set?id=matrix-metal&display=<UUID>"     # one display
+///     open -g "scenka://pause"   ·  "scenka://resume"  ·  "scenka://toggle"
+///     open -g "scenka://next"    ·  "scenka://reload"  ·  "scenka://snapshot"
+///     open -g "scenka://fps?value=30"                          # 30 or 60 fps for scenes drawn in code
+///
+/// Any web page can open such a link too, so it only does harmless things:
+/// switching to a scene already in the library, pausing, a snapshot to the cache.
+/// `scenka://import?url=…&t=…` (browser bookmarklet) only opens the import
+/// window, prefilled; the import itself has to be confirmed there.
+enum URLCommands {
+    static func handle(_ url: URL, engine: WallpaperEngine) {
+        guard url.scheme?.lowercased() == "scenka" else { return }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        var query: [String: String] = [:]
+        for item in items { if let value = item.value { query[item.name] = value } }
+
+        let command = (url.host ?? "").lowercased()
+        Log.app.info("Link: \(command, privacy: .public)")
+        switch command {
+        case "set":
+            guard let id = query["id"] else { return }
+            engine.setScene(id, preset: query["preset"], displayUUID: query["display"])
+        case "pause":
+            engine.setUserPaused(true)
+        case "resume":
+            engine.setUserPaused(false)
+        case "toggle":
+            engine.togglePause()
+        case "next":
+            engine.nextScene()
+        case "reload":
+            engine.reloadLibrary()
+        case "snapshot":
+            engine.writeSnapshots()
+        case "snapshot-import":
+            MainActor.assumeIsolated { ImportWindowController.shared.writeSnapshot() }
+        case "fps":
+            if let value = query["value"].flatMap(Int.init), [30, 60].contains(value) { engine.setSmoothFPS(value) }
+        case "import":
+            // Only opens the window, prefilled; importing needs a click.
+            let link = query["url"].flatMap { ImportModel.looksLikeLink($0) ? $0 : nil }
+            let start = query["t"].flatMap(Double.init).map { max(0, $0) }
+            MainActor.assumeIsolated {
+                ImportWindowController.shared.show(link: link, start: start)
+            }
+        default:
+            Log.app.error("Nieznane polecenie: \(url.absoluteString, privacy: .public)")
+        }
+    }
+}

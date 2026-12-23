@@ -1,0 +1,297 @@
+import AppKit
+import ScenkaCore
+
+/// Heart of the app: one `DisplayController` per display, scene selection,
+/// and pausing according to `PowerMonitor` and the settings.
+final class WallpaperEngine {
+    let library: SceneLibrary
+    let power = PowerMonitor()
+    private(set) var config: AppConfig
+    private var displays: [String: DisplayController] = [:]
+    private var screenToken: NSObjectProtocol?
+    private var aerialToken: NSObjectProtocol?
+
+    /// Called whenever something the menu shows changes.
+    var onStateChange: (() -> Void)?
+
+    init() {
+        Paths.ensureDirectories()
+        library = SceneLibrary(bundledRoot: Paths.bundledScenes, userRoot: Paths.userScenes)
+        config = AppConfig.load()
+    }
+
+    func start() {
+        library.reload()
+        for problem in library.problems { Log.engine.error("Scena pominięta: \(problem, privacy: .public)") }
+        library.onChange = { [weak self] in
+            guard let self else { return }
+            Log.engine.info("Biblioteka zmieniona: \(self.library.scenes.count, privacy: .public) scen")
+            self.applyAll(force: false)
+            self.updateSystemWallpapers()
+            self.onStateChange?()
+        }
+        library.startWatching()
+        updateSystemWallpapers()
+        aerialToken = NotificationCenter.default.addObserver(
+            forName: AerialStore.didDownload, object: nil, queue: .main
+        ) { [weak self] _ in self?.updateSystemWallpapers() }
+
+        power.onChange = { [weak self] in self?.updatePlayback() }
+        power.start()
+
+        screenToken = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // The system sends a few of these one after another; react after a moment.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.rebuildDisplays() }
+        }
+        rebuildDisplays()
+        updatePlayback()
+    }
+
+    func shutdown() {
+        power.stop()
+        for controller in displays.values { controller.close() }
+        displays.removeAll()
+        SystemWallpaper.publishDesktopWindows(false)
+    }
+
+    /// Video scenes for System Settings › Wallpaper (lock screen, screen saver).
+    func updateSystemWallpapers() {
+        SystemWallpaper.updateIndex(library: library, fitOverrides: config.fitOverrides)
+    }
+
+    // MARK: - Displays
+
+    struct DisplayInfo {
+        let uuid: String
+        let name: String
+        let selection: SceneSelection?
+        let hasOwnScene: Bool
+    }
+
+    var displayList: [DisplayInfo] {
+        NSScreen.screens.compactMap { screen in
+            let uuid = screen.displayUUID
+            return DisplayInfo(uuid: uuid, name: screen.localizedName,
+                               selection: selection(for: uuid), hasOwnScene: config.perDisplay[uuid] != nil)
+        }
+    }
+
+    private func rebuildDisplays() {
+        let screens = NSScreen.screens
+        let current = Set(screens.map(\.displayUUID))
+        for (uuid, controller) in displays where !current.contains(uuid) {
+            Log.engine.info("Odłączono monitor \(controller.name, privacy: .public)")
+            controller.close()
+            displays[uuid] = nil
+        }
+        for screen in screens {
+            let uuid = screen.displayUUID
+            if let controller = displays[uuid] {
+                controller.update(screen: screen)
+            } else {
+                let controller = DisplayController(screen: screen)
+                controller.onVisibilityChange = { [weak self] in self?.updatePlayback() }
+                displays[uuid] = controller
+                Log.engine.info("Monitor \(screen.localizedName, privacy: .public) \(Int(screen.frame.width), privacy: .public)×\(Int(screen.frame.height), privacy: .public) pt, skala \(screen.backingScaleFactor, privacy: .public)")
+            }
+        }
+        applyAll(force: false)
+        SystemWallpaper.publishDesktopWindows(!displays.isEmpty)
+        onStateChange?()
+    }
+
+    // MARK: - Scenes
+
+    func selection(for displayUUID: String) -> SceneSelection? {
+        config.perDisplay[displayUUID] ?? config.defaultSelection
+    }
+
+    /// Shows a scene on every display (`displayUUID == nil`) or on one.
+    func setScene(_ sceneID: String, preset: String?, displayUUID: String? = nil) {
+        guard library.scene(id: sceneID) != nil else {
+            Log.engine.error("Brak sceny \(sceneID, privacy: .public)")
+            return
+        }
+        let selection = SceneSelection(sceneID: sceneID, presetID: preset)
+        if let displayUUID {
+            config.perDisplay[displayUUID] = selection
+        } else {
+            config.defaultSelection = selection
+            config.perDisplay.removeAll()
+        }
+        config.save()
+        applyAll(force: false)
+        onStateChange?()
+    }
+
+    /// The display goes back to the shared scene.
+    func clearDisplayScene(_ displayUUID: String) {
+        config.perDisplay[displayUUID] = nil
+        config.save()
+        applyAll(force: false)
+        onStateChange?()
+    }
+
+    /// Next scene from the library, on every display.
+    func nextScene() {
+        let scenes = library.scenes
+        guard !scenes.isEmpty else { return }
+        let currentID = config.defaultSelection.sceneID
+        let index = scenes.firstIndex { $0.id == currentID } ?? -1
+        let next = scenes[(index + 1) % scenes.count]
+        setScene(next.id, preset: next.defaultPresetID)
+    }
+
+    /// The picture fit of a video scene: the user's own choice, else the scene's.
+    func fit(for sceneID: String) -> SceneFit {
+        config.fitOverrides[sceneID] ?? library.scene(id: sceneID)?.manifest.fit ?? SceneFit()
+    }
+
+    func setFit(_ fit: SceneFit, for sceneID: String) {
+        config.fitOverrides[sceneID] = fit
+        config.save()
+        applyAll(force: false)
+        updateSystemWallpapers()
+        onStateChange?()
+    }
+
+    /// Moves a user scene to the Trash.
+    func deleteUserScene(_ sceneID: String) {
+        guard let pkg = library.scene(id: sceneID), !pkg.isBundled else { return }
+        NSWorkspace.shared.recycle([pkg.folder]) { [weak self] _, error in
+            if let error {
+                Log.engine.error("Usuwanie \(sceneID, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            guard let self else { return }
+            self.config.fitOverrides[sceneID] = nil
+            if self.config.defaultSelection.sceneID == sceneID {
+                self.config.defaultSelection = SceneSelection(sceneID: "matrix-metal", presetID: "classic")
+            }
+            self.config.perDisplay = self.config.perDisplay.filter { $0.value.sceneID != sceneID }
+            self.config.save()
+            self.reloadLibrary()
+        }
+    }
+
+    func reloadLibrary() {
+        library.reload()
+        applyAll(force: true)
+        updateSystemWallpapers()
+        onStateChange?()
+    }
+
+    private func applyAll(force: Bool) {
+        for controller in displays.values { apply(controller, force: force) }
+    }
+
+    private func apply(_ controller: DisplayController, force: Bool) {
+        var selection = selection(for: controller.displayUUID)
+        var pkg = selection.flatMap { library.scene(id: $0.sceneID) }
+        if pkg == nil, let first = library.scenes.first {
+            pkg = first
+            selection = SceneSelection(sceneID: first.id, presetID: first.defaultPresetID)
+        }
+        guard var pkg, var selection else { return }
+        if selection.presetID == nil { selection.presetID = pkg.defaultPresetID }
+        if let fit = config.fitOverrides[pkg.id] {
+            var manifest = pkg.manifest
+            manifest.fit = fit
+            pkg = ScenePackage(manifest: manifest, folder: pkg.folder, isBundled: pkg.isBundled)
+        }
+        controller.show(pkg, selection: selection, paused: shouldPause(controller), fps: effectiveFPS, force: force)
+    }
+
+    // MARK: - Pausing and energy
+
+    var effectiveFPS: Int {
+        if power.onBattery && config.energy.reduceFPSOnBattery { return 30 }
+        return config.smoothFPS
+    }
+
+    /// Developer flag: no automatic pausing (lock, occlusion, energy).
+    /// `defaults write local.scenka.app debugAlwaysPlay -bool true`
+    private var alwaysPlay: Bool { UserDefaults.standard.bool(forKey: "debugAlwaysPlay") }
+
+    /// Why the wallpaper is paused (shown in the menu), or `nil`.
+    var pauseReason: String? {
+        if config.userPaused { return "wstrzymane ręcznie" }
+        if alwaysPlay { return nil }
+        return power.pauseReason(config.energy)
+    }
+
+    private func shouldPause(_ controller: DisplayController) -> Bool {
+        if pauseReason != nil { return true }
+        if alwaysPlay { return false }
+        // Behind a locked screen (e.g. the remote-session curtain) the window counts as
+        // occluded; with "play when locked" occlusion is ignored then.
+        if config.energy.playWhenLocked && power.screenLocked { return false }
+        if config.energy.pauseWhenHidden && !controller.isVisible { return true }
+        return false
+    }
+
+    private var lastLoggedState = ""
+
+    func updatePlayback() {
+        let fps = effectiveFPS
+        var states: [String] = []
+        for controller in displays.values.sorted(by: { $0.name < $1.name }) {
+            let paused = shouldPause(controller)
+            controller.setFPS(fps)
+            controller.setPaused(paused)
+            states.append("\(controller.name)=\(paused ? "pauza" : "gra")")
+        }
+        let state = "\(states.joined(separator: ", ")) · \(fps) kl./s · \(pauseReason ?? "bez przeszkód")"
+        if state != lastLoggedState {
+            lastLoggedState = state
+            Log.engine.info("Odtwarzanie: \(state, privacy: .public)")
+        }
+        onStateChange?()
+    }
+
+    func setUserPaused(_ paused: Bool) {
+        config.userPaused = paused
+        config.save()
+        updatePlayback()
+    }
+
+    func togglePause() { setUserPaused(!config.userPaused) }
+
+    func updateEnergy(_ change: (inout EnergySettings) -> Void) {
+        change(&config.energy)
+        config.save()
+        updatePlayback()
+    }
+
+    func setSmoothFPS(_ fps: Int) {
+        config.smoothFPS = fps
+        config.save()
+        updatePlayback()
+    }
+
+    // MARK: - Diagnostics
+
+    /// Saves a picture of every display to `Cache/Snapshots` (for tests and thumbnails).
+    func writeSnapshots(_ done: (([URL]) -> Void)? = nil) {
+        let group = DispatchGroup()
+        var written: [URL] = []
+        for (index, controller) in displays.values.sorted(by: { $0.name < $1.name }).enumerated() {
+            group.enter()
+            let sceneID = controller.selection?.sceneID ?? "brak"
+            let preset = controller.selection?.presetID ?? "-"
+            controller.snapshot { image in
+                if let image {
+                    let url = Paths.snapshots.appendingPathComponent("\(sceneID)-\(preset)-\(index).png")
+                    if PNGWriter.writePNG(image, to: url) { written.append(url) }
+                    Log.engine.info("Migawka: \(url.path, privacy: .public) \(image.width, privacy: .public)×\(image.height, privacy: .public)")
+                } else {
+                    Log.engine.error("Migawka nieudana: \(sceneID, privacy: .public)")
+                }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { done?(written) }
+    }
+}

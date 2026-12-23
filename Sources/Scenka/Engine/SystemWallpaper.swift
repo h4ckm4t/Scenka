@@ -1,0 +1,97 @@
+import AppKit
+import notify
+import os
+import ScenkaCore
+
+/// The link with Scenka's wallpaper extension, which plays video scenes in
+/// System Settings › Wallpaper, on the lock screen and as the screen saver.
+///
+/// The extension runs sandboxed inside the system's WallpaperAgent. It reads
+/// the list of wallpapers from `wallpapers.json` (written here) and gets two
+/// Darwin notifications: the list changed, and whether Scenka's own desktop
+/// windows are up (the state holds the app's process id, 0 when they are not).
+enum SystemWallpaper {
+    static var indexFile: URL { Paths.appSupport.appendingPathComponent("wallpapers.json") }
+    static let listChanged = "local.scenka.wallpapers-changed"
+    static let desktopWindow = "local.scenka.desktop-window"
+
+    private struct Index: Codable {
+        var version = 1
+        var items: [Item]
+    }
+
+    private struct Item: Codable, Equatable {
+        var id: String
+        var title: String
+        var video: String
+        var thumbnail: String?
+        var fit: Fit
+    }
+
+    private struct Fit: Codable, Equatable {
+        var mode: String
+        var anchorX: Double
+        var anchorY: Double
+
+        init(_ fit: SceneFit) {
+            mode = fit.mode.rawValue
+            anchorX = fit.anchorX
+            anchorY = fit.anchorY
+        }
+    }
+
+    /// Writes the list of video scenes that have their file on disk, and tells
+    /// the extension when it changed.
+    static func updateIndex(library: SceneLibrary, fitOverrides: [String: SceneFit]) {
+        let fm = FileManager.default
+        var items: [Item] = []
+        for pkg in library.scenes where pkg.manifest.kind == .video {
+            let fit = Fit(fitOverrides[pkg.id] ?? pkg.manifest.fit ?? SceneFit())
+            if pkg.manifest.source?.type == "aerial" {
+                // Apple's aerials: each downloaded preset is a wallpaper of its own.
+                for preset in pkg.presets {
+                    guard case .string(let shot)? = preset.values?["asset"],
+                          let file = AerialStore.shared.localFile(shot) else { continue }
+                    let still = AerialStore.shared.poster(shot) ?? AerialStore.shared.thumbnail(shot)
+                    items.append(Item(id: "\(pkg.id)/\(preset.id)", title: preset.title, video: file.path,
+                                      thumbnail: still?.path, fit: fit))
+                }
+                continue
+            }
+            // Only files the sandboxed extension may read (Scenka's own folder).
+            guard !pkg.isBundled, let video = pkg.entryURL, fm.fileExists(atPath: video.path) else { continue }
+            let thumbnail = pkg.manifest.thumbnail.map { pkg.url(for: $0) }.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
+            items.append(Item(id: pkg.id, title: pkg.title, video: video.path, thumbnail: thumbnail?.path, fit: fit))
+        }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(Index(items: items)) else { return }
+        if (try? Data(contentsOf: indexFile)) == data { return }
+        do {
+            try data.write(to: indexFile, options: .atomic)
+        } catch {
+            Log.engine.error("Lista tapet systemowych: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        notify_post(listChanged)
+        Log.engine.info("Lista tapet systemowych: \(items.count, privacy: .public) (\(items.map(\.title).joined(separator: ", "), privacy: .public))")
+    }
+
+    private static var desktopToken: Int32 = -1
+    private static var publishedPID: UInt64 = .max
+
+    /// Tells the extension whether Scenka's windows cover the desktop.
+    static func publishDesktopWindows(_ shown: Bool) {
+        if desktopToken < 0 {
+            var token: Int32 = 0
+            guard notify_register_check(desktopWindow, &token) == NOTIFY_STATUS_OK else { return }
+            desktopToken = token
+        }
+        let value: UInt64 = shown ? UInt64(getpid()) : 0
+        guard value != publishedPID else { return }
+        publishedPID = value
+        notify_set_state(desktopToken, value)
+        notify_post(desktopWindow)
+    }
+}

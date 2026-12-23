@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "matrix-metal",
+  "title": "Matrix (Metal)",
+  "kind": "metal",
+  "entry": "matrix.metal",
+  "tags": ["matrix", "kod", "generatywna"],
+  "renderScale": 0.67,
+  "credits": "Scenka – natywny shader Metal",
+  "source": { "type": "bundled" },
+  "metal": {
+    "glyphAtlas": { "setParam": "glyphSet", "customParam": "customGlyphs", "font": "HiraginoSans-W5", "cellAspect": 0.62 },
+    "bloom": { "strengthParam": "bloom", "sigma": 6, "downsample": 4 }
+  },
+  "params": [
+    { "key": "color", "type": "color", "label": "Kolor smugi", "default": "#2bff6a" },
+    { "key": "headColor", "type": "color", "label": "Kolor czoła kropli", "default": "#e6ffe9" },
+    { "key": "glyphSize", "type": "float", "label": "Wielkość glifów (pt)", "min": 10, "max": 80, "default": 30 },
+    { "key": "fallSpeed", "type": "float", "label": "Prędkość opadania", "min": 0.1, "max": 3, "default": 1 },
+    { "key": "cycleSpeed", "type": "float", "label": "Zmiana glifów", "min": 0, "max": 6, "default": 1.2 },
+    { "key": "trailLength", "type": "float", "label": "Długość smugi (wiersze)", "min": 3, "max": 80, "default": 22 },
+    { "key": "density", "type": "float", "label": "Krople na kolumnę", "min": 1, "max": 4, "default": 2 },
+    { "key": "ambient", "type": "float", "label": "Glify w tle", "min": 0, "max": 0.3, "default": 0.05 },
+    { "key": "bloom", "type": "float", "label": "Poświata", "min": 0, "max": 2, "default": 1.1 },
+    { "key": "glyphSet", "type": "choice", "label": "Glify",
+      "options": ["katakana", "binary", "hex", "latin", "runes"],
+      "optionLabels": ["Katakana (jak w filmie)", "Binarne 0/1", "Szesnastkowe", "Łacińskie", "Runy"],
+      "default": "katakana" },
+    { "key": "customGlyphs", "type": "string", "label": "Własne znaki", "default": "" }
+  ],
+  "defaultPreset": "classic",
+  "presets": [
+    { "id": "classic", "title": "Klasyczny" },
+    { "id": "red", "title": "Czerwona pigułka", "values": { "color": "#ff2a3d", "headColor": "#ffe3e3" } },
+    { "id": "blue", "title": "Niebieska pigułka", "values": { "color": "#2a8cff", "headColor": "#e3f1ff" } },
+    { "id": "gold", "title": "Złoty", "values": { "color": "#ffb020", "headColor": "#fff4d6" } },
+    { "id": "violet", "title": "Fiolet", "values": { "color": "#b45cff", "headColor": "#f3e6ff" } },
+    { "id": "binary", "title": "Binarny", "values": { "glyphSet": "binary" } },
+    { "id": "storm", "title": "Ulewa", "values": { "glyphSize": 22, "density": 3, "fallSpeed": 1.4, "trailLength": 30 } },
+    { "id": "calm", "title": "Spokojny", "values": { "fallSpeed": 0.45, "cycleSpeed": 0.5, "bloom": 0.6, "density": 1 } }
+  ]
+}

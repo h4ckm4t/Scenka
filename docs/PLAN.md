@@ -1,0 +1,148 @@
+# Scenka – animowane tapety dla macOS
+
+Nazwa robocza. Natywna aplikacja w Swift (AppKit + SwiftUI + Metal + AVFoundation + WebKit),
+budowana bez Xcode (SwiftPM + skrypt składający `.app`).
+
+## Decyzje (2026-12-23)
+
+| Temat | Decyzja |
+|---|---|
+| Podejście | Własna aplikacja. Z czterech projektów bierzemy pomysły, a kod tylko z MIT (Aerial, Wallnetic, Rezmason/matrix). Muro (PolyForm Shield) i LiveWallpaperMacOS (GPL-3) służą tylko jako inspiracja. |
+| Ekran blokady i wygaszacz | Tak (prywatne rozszerzenie `com.apple.wallpaper`, tak jak Aerial 4.1, Phosphene i Muro). Zbudowane bez Xcode: `swiftc` + punkt wejścia `_NSExtensionMain` + ręczne złożenie `.appex`. |
+| Autor i licencja | s3ga <s3ga@cyber7.eu>, MIT. |
+| Matrix | Oba od razu: natywny shader Metal i Rezmason/matrix (WebGL, MIT) z wariantami. |
+| YouTube | Link wklejany w menu, kliknięcie w przeglądarce (bookmarklet z bieżącym czasem filmu), transmisje na żywo. |
+| Interfejs | Pasek menu + okno biblioteki. |
+| Źródła | Apple Aerials, Pexels/Pixabay, strony z tapetami (MoeWalls, MotionBGs, Wallpaper Engine), Shadertoy. |
+| Dodatki | Nakładki, efekty obrazu, sceny interaktywne. |
+| Ekran 21:9 | Przy każdym imporcie podgląd obu trybów na Twoim ekranie (wypełnij z wyborem kadru albo cały kadr z rozmytym tłem). Domyślnie zaznaczone jest wypełnienie. |
+
+## Architektura
+
+```
+Scenka.app
+ ├─ Silnik (WallpaperEngine)
+ │   ├─ DisplayController × monitor → okno tuż pod ikonami pulpitu (wszystkie Spaces)
+ │   ├─ Renderery: metal · web · video · stream
+ │   └─ PowerMonitor: blokada, uśpienie, wygaszacz, pełny ekran (occlusion),
+ │      Low Power Mode, bateria, temperatura
+ ├─ Biblioteka scen (foldery + scene.json, obserwowane na żywo)
+ ├─ Importery: YouTube/yt-dlp, pliki, transmisje live, Apple Aerials, Pexels/Pixabay…
+ └─ UI: pasek menu, okno biblioteki, okno importu, link scenka://
+```
+
+### Scena = folder
+
+```
+~/Library/Application Support/Scenka/Scenes/<id>/
+    scene.json      opis: rodzaj, plik wejściowy, parametry, presety, źródło, dopasowanie
+    …               pliki sceny (video.mov, index.html, *.metal, miniatura)
+```
+
+Wbudowane sceny leżą w `Scenka.app/Contents/Resources/Scenes/`. Nowa scena (z importera
+albo napisana ręcznie) to nowy folder i silnik od razu ją widzi.
+
+Rodzaje (`kind`):
+
+- `metal`: shader MSL kompilowany w locie. Atlas glifów i bloom zapewnia host.
+  Parametry trafiają do shadera jako `PARAM_<klucz>`.
+- `web`: strona HTML/WebGL w WKWebView przez własny schemat `scenka-scene://`.
+  Domyślnie bez dostępu do sieci.
+- `video`: plik HEVC w pętli bez przerw (AVPlayerLooper). Tryby `fill`
+  (z kadrem `anchorX/anchorY`) i `fitBlur`.
+- `stream`: transmisja HLS (np. YouTube Live przez yt-dlp, kamery internetowe).
+
+### Import z YouTube (faza 2)
+
+1. `yt-dlp -J` pobiera metadane (tytuł, długość, czy to transmisja live, miniatura).
+2. Okno importu: zakres od–do, podgląd obu trybów dopasowania na proporcjach ekranu, kadr.
+3. `yt-dlp --download-sections` pobiera tylko potrzebny fragment wideo (SDR, ≤ 2160p).
+4. `ffmpeg`: przycięcie, pętla przez przenikanie (koniec przechodzi w początek), skalowanie,
+   `hevc_videotoolbox` + `-tag:v hvc1`, `faststart`, bez dźwięku. Bitrate ok. 0,045 bpp.
+5. Miniatura i klatka do tapety systemowej, potem zapis `scene.json` ze źródłem (URL, autor, zakres).
+6. Transmisja live: `yt-dlp -g` daje adres HLS, który odtwarza AVPlayer. Adres jest
+   odświeżany, bo wygasa po kilku godzinach.
+7. Przeglądarka: bookmarklet otwiera `scenka://import?url=…&t=<bieżąca sekunda>`.
+
+## Fazy
+
+- [x] **Faza 1, silnik i Matrix** (2026-12-23): szkielet SwiftPM i budowanie `.app`, okna
+  pulpitu na każdym monitorze, renderery metal/web/video, Matrix Metal (presety kolorów,
+  zestawy glifów), Matrix WebGL (classic, 3D, Resurrections, Operator, Megacity…), pasek
+  menu (scena, preset, monitor, pauza, energia), oszczędzanie energii, link `scenka://`,
+  migawki do testów.
+  - Pomiary na M3 Max i Dellu 5K2K: Metal 7–11% jednego rdzenia, WebGL 20–30%, pauza < 1%.
+  - WebKit sam uznaje okno pod ikonami za zasłonięte (np. przy kurtynie pulpitu zdalnego)
+    i przestaje rysować. Dlatego jego wykrywanie zasłonięcia jest wyłączone i o pauzie
+    decyduje tylko silnik.
+  - Migawka WebGL to `toDataURL` zaraz po klatce strony, bez kosztownego
+    `preserveDrawingBuffer`.
+- [ ] **Faza 2, YouTube i biblioteka:** okno importu (link, od–do, podgląd 21:9), pipeline
+  yt-dlp + ffmpeg, transmisje live, bookmarklet, pliki lokalne (przeciągnij i upuść),
+  okno biblioteki z miniaturami, klatka jako tapeta systemowa.
+  - [x] Pipeline importu w `ScenkaCore/Import` i import z terminala (`Scenka --import`):
+    metadane `yt-dlp -J`, cały film albo fragment wprost ze strumienia, usuwanie czarnych
+    pasów (`cropdetect`), pętla przez przenikanie, HEVC sprzętowo, miniatura. Pierwszy
+    import: film 19 s (4K VP9 → HEVC 3840×1564, 24 kl./s, ok. 10 s pracy).
+  - [x] Dopasowanie obrazu w menu (wypełnij/cały kadr, kadr góra/środek/dół), usuwanie
+    własnej sceny do Kosza.
+  - [x] Okno importu (⌘I, SwiftUI): link ze schowka, sprawdzenie przez yt-dlp, od–do,
+    tytuł, dwa podglądy dopasowania w proporcjach ekranu (pasy wycięte jak przy imporcie,
+    suwak kadru), pętla, pasy, postęp i anulowanie. Miniatura przez yt-dlp, gdy zapora
+    blokuje aplikację.
+  - [x] Zakładka do przeglądarki i `scenka://import?url=…&t=…` (okno wypełnione, import
+    wymaga kliknięcia; samo sprawdzenie tylko dla znanych serwisów wideo).
+  - [x] Transmisje na żywo: `StreamRenderer` + `StreamResolver` (yt-dlp → manifest HLS),
+    odświeżanie adresu co 4 h i po zerwaniu, powrót do „teraz” po pauzie, link kanału `/live`.
+    Sprawdzone do etapu sieci: odtwarzanie czeka na zgodę zapory (LuLu) dla Scenki.
+  - [ ] Okno biblioteki z miniaturami, przeciągnij i upuść pliku, import pliku z okna.
+- [ ] **Faza 3, źródła:** Apple Aerials (156 pozycji z katalogu systemu, pobieranie z CDN
+  Apple na żądanie, 240 → 60 fps), Pexels/Pixabay (klucz API), strony z tapetami
+  (wykrywanie wideo na stronie), Shadertoy (harness WebGL2: iTime, iResolution,
+  iMouse, iChannel).
+  - [x] Na początek „top 5” z otwartych projektów: scena Filmy Apple (5 ujęć z katalogu
+    systemu, pobieranie przy pierwszym wyborze, obraz zastępczy do czasu pobrania) i Soft
+    Motion (port z Wallnetic w Metal). Oryginały 240 kl./s grają bez transkodowania:
+    AVPlayer dekoduje tylko pokazywane klatki.
+- [ ] **Faza 4, ekran blokady i wygaszacz:** rozszerzenie `com.apple.wallpaper`
+  (wzorem MIT-owego Aerial 4.1), sceny web/metal „wypalane” do pętli wideo.
+  - [x] `ScenkaWallpaper.appex` (2026-12-23): sceny wideo z plikiem na dysku pojawiają się
+    w Ustawieniach › Tapeta (sekcja „Scenka”, pulpit i wygaszacz). Aplikacja zapisuje
+    `wallpapers.json` i daje znać powiadomieniem Darwin, rozszerzenie (piaskownica, wyjątek
+    tylko do odczytu na folder Scenki i filmy Apple) czyta listę i gra wideo przez
+    `AVSampleBufferDisplayLayer` w zdalnym `CAContext`.
+  - Lekcje: bez `-e _NSExtensionMain` ExtensionFoundation pada na `ExtensionMain.shared`;
+    zawartość `CALayer.contents` jest w zdalnym kontekście czarna, więc obraz zastępczy idzie
+    jako próbka wideo; warstwa dodana po podłączeniu kontekstu się nie wyświetla.
+  - Filmy Apple 240 kl./s mają 5 warstw czasowych HEVC: rozszerzenie pomija dwie najwyższe
+    i dekoduje ok. 60 kl./s (10 s filmu: 635 zamiast 2399 klatek, 4,4× szybciej, bez błędów).
+  - Gdy okno Scenki zakrywa pulpit (stan powiadomienia = pid aplikacji), rozszerzenie
+    wstrzymuje kopię na pulpicie, a gra na ekranie blokady i w wygaszaczu.
+  - [ ] Sprawdzić na żywo wybór w Ustawieniach, ekran blokady i wygaszacz.
+  - [ ] Matrix i inne sceny Metal/web „wypalone” do pętli wideo.
+- [ ] **Faza 5, dodatki:** efekty (przyciemnienie, rozmycie, tint, winieta, nasycenie),
+  nakładki (zegar, data, pogoda z Open-Meteo, „teraz odtwarzane”, nazwy miejsc w Aerials),
+  sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.
+
+## Co bierzemy z którego projektu
+
+| Pomysł | Skąd |
+|---|---|
+| Okno o poziom niżej niż ikony pulpitu, wszystkie Spaces | Muro, Wallnetic, LiveWallpaper |
+| Sprzętowe HEVC, heurystyka bitrate, tryb 30 fps | Muro |
+| Pauza: pełny ekran, blokada, uśpienie, Low Power, bateria, temperatura | Muro, Wallnetic, LiveWallpaper |
+| Przenikanie przy zmianie sceny, bez czarnego błysku | Muro |
+| Sceny HTML z zdarzeniami kursora i dźwięku, bez dostępu do sieci | Muro |
+| Link `scenka://` do sterowania z innych aplikacji | Muro (`muro://`) |
+| Pętla z fragmentu, kopie zoptymalizowane | Wallnetic |
+| Cały kadr z rozmytym tłem, efekty obrazu | Wallnetic |
+| Klatka z filmu jako tapeta systemowa (ekran blokady bez rozszerzenia) | LiveWallpaper, Wallnetic |
+| Katalog Apple Aerials, pora dnia według słońca, nakładki, transmisje live | Aerial |
+| Ekran blokady i wygaszacz przez `com.apple.wallpaper` | Aerial 4.1 (MIT), Muro |
+| Deszcz kodu WebGL z wariantami | Rezmason/matrix (MIT) |
+
+## Uwagi
+
+- Import z YouTube jest do użytku prywatnego. Pobieranie zależy od praw do danego filmu.
+- Sceny z obcych źródeł (HTML, Shadertoy) działają domyślnie offline.
+- Licencje shaderów ze Shadertoy bywają różne (często CC BY-NC-SA), dlatego zapisujemy je w `scene.json`.
