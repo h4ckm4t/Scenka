@@ -95,11 +95,22 @@ Rodzaje (`kind`):
   - [x] Transmisje na żywo: `StreamRenderer` + `StreamResolver` (yt-dlp → manifest HLS),
     odświeżanie adresu co 4 h i po zerwaniu, powrót do „teraz” po pauzie, link kanału `/live`.
     Sprawdzone do etapu sieci: odtwarzanie czeka na zgodę zapory (LuLu) dla Scenki.
-  - [ ] Okno biblioteki z miniaturami, przeciągnij i upuść pliku, import pliku z okna.
+  - [x] Menu pogrupowane według źródła (`SceneCategory`): animacje i filmy Apple na
+    górze, własne filmy w podmenu „YouTube (N)”, „Na żywo (N)”, „Moje filmy (N)” z
+    miniaturami.
+  - [x] Okno biblioteki (⌘L, SwiftUI): karty z podglądem, źródła z licznikami,
+    wyszukiwanie, wybór monitora, menu kontekstowe (dopasowanie, pobieranie, Finder,
+    usuwanie), plik upuszczony na okno otwiera import z dysku (te same podglądy 21:9).
+  - [x] Podglądy scen rysowanych w kodzie (`SceneThumbnails`): Metal renderuje dowolną
+    chwilę poza ekranem (5–20 ms), WebGL gra 6 s w ukrytym oknie pod tapetą. Nazwa pliku
+    zależy od treści sceny, nie od daty, więc instalacja nowej wersji ich nie unieważnia.
 - [ ] **Faza 3, źródła:** Apple Aerials (156 pozycji z katalogu systemu, pobieranie z CDN
   Apple na żądanie, 240 → 60 fps), Pexels/Pixabay (klucz API), strony z tapetami
   (wykrywanie wideo na stronie), Shadertoy (harness WebGL2: iTime, iResolution,
   iMouse, iChannel).
+  - [x] Cały katalog Apple w bibliotece: 156 filmów z polskimi nazwami z
+    `TVIdleScreenStrings.bundle` (własne nazwy kategorii zamiast systemowego „Poziome”),
+    wybór dowolnego filmu przez `overrides` sceny, każdy pobrany film w Ustawieniach.
   - [x] Na początek „top 5” z otwartych projektów: scena Filmy Apple (5 ujęć z katalogu
     systemu, pobieranie przy pierwszym wyborze, obraz zastępczy do czasu pobrania) i Soft
     Motion (port z Wallnetic w Metal). Oryginały 240 kl./s grają bez transkodowania:

@@ -13,6 +13,13 @@ final class WallpaperEngine {
 
     /// Called whenever something the menu shows changes.
     var onStateChange: (() -> Void)?
+    /// Posted on the main thread together with `onStateChange` (the library window listens).
+    static let stateDidChange = Notification.Name("local.scenka.state-changed")
+
+    private func changed() {
+        onStateChange?()
+        NotificationCenter.default.post(name: Self.stateDidChange, object: self)
+    }
 
     init() {
         Paths.ensureDirectories()
@@ -28,13 +35,16 @@ final class WallpaperEngine {
             Log.engine.info("Biblioteka zmieniona: \(self.library.scenes.count, privacy: .public) scen")
             self.applyAll(force: false)
             self.updateSystemWallpapers()
-            self.onStateChange?()
+            self.changed()
         }
         library.startWatching()
         updateSystemWallpapers()
         aerialToken = NotificationCenter.default.addObserver(
             forName: AerialStore.didDownload, object: nil, queue: .main
-        ) { [weak self] _ in self?.updateSystemWallpapers() }
+        ) { [weak self] _ in
+            self?.updateSystemWallpapers()
+            self?.changed()
+        }
 
         power.onChange = { [weak self] in self?.updatePlayback() }
         power.start()
@@ -99,7 +109,7 @@ final class WallpaperEngine {
         }
         applyAll(force: false)
         SystemWallpaper.publishDesktopWindows(!displays.isEmpty)
-        onStateChange?()
+        changed()
     }
 
     // MARK: - Scenes
@@ -109,12 +119,13 @@ final class WallpaperEngine {
     }
 
     /// Shows a scene on every display (`displayUUID == nil`) or on one.
-    func setScene(_ sceneID: String, preset: String?, displayUUID: String? = nil) {
+    /// `overrides` replace parameter values (e.g. any Apple film, not only the presets).
+    func setScene(_ sceneID: String, preset: String?, overrides: [String: ParamValue]? = nil, displayUUID: String? = nil) {
         guard library.scene(id: sceneID) != nil else {
             Log.engine.error("Brak sceny \(sceneID, privacy: .public)")
             return
         }
-        let selection = SceneSelection(sceneID: sceneID, presetID: preset)
+        let selection = SceneSelection(sceneID: sceneID, presetID: preset, overrides: overrides)
         if let displayUUID {
             config.perDisplay[displayUUID] = selection
         } else {
@@ -123,7 +134,7 @@ final class WallpaperEngine {
         }
         config.save()
         applyAll(force: false)
-        onStateChange?()
+        changed()
     }
 
     /// The display goes back to the shared scene.
@@ -131,7 +142,7 @@ final class WallpaperEngine {
         config.perDisplay[displayUUID] = nil
         config.save()
         applyAll(force: false)
-        onStateChange?()
+        changed()
     }
 
     /// Next scene from the library, on every display.
@@ -144,6 +155,37 @@ final class WallpaperEngine {
         setScene(next.id, preset: next.defaultPresetID)
     }
 
+    /// Shows one of Apple's films from the catalog (a preset when there is one).
+    func setAerial(_ shot: String, displayUUID: String? = nil) {
+        guard let pkg = library.scenes.first(where: { $0.category == .apple }) else { return }
+        if let preset = pkg.presets.first(where: { $0.values?["asset"]?.queryString == shot }) {
+            setScene(pkg.id, preset: preset.id, displayUUID: displayUUID)
+            return
+        }
+        var overrides: [String: ParamValue] = ["asset": .string(shot)]
+        if let url = AerialStore.shared.manifest[shot]?.url { overrides["url"] = .string(url.absoluteString) }
+        setScene(pkg.id, preset: pkg.defaultPresetID, overrides: overrides, displayUUID: displayUUID)
+    }
+
+    /// The Apple film a selection plays, if it is the Apple scene.
+    func aerialShot(of selection: SceneSelection?) -> String? {
+        guard let selection, let pkg = library.scene(id: selection.sceneID), pkg.category == .apple else { return nil }
+        let shot = pkg.resolvedValues(presetID: selection.presetID, overrides: selection.overrides)["asset"]?.queryString
+        return shot?.isEmpty == false ? shot : nil
+    }
+
+    /// "Matrix (Metal) · Klasyczny", "Filmy Apple · Hongkong w nocy", "Mój film".
+    func title(of selection: SceneSelection?) -> String {
+        guard let selection, let pkg = library.scene(id: selection.sceneID) else { return "—" }
+        if let shot = aerialShot(of: selection) {
+            return "\(pkg.title) · \(AerialStore.shared.name(shot))"
+        }
+        if let preset = pkg.preset(selection.presetID ?? pkg.defaultPresetID), pkg.presets.count > 1 {
+            return "\(pkg.title) · \(preset.title)"
+        }
+        return pkg.title
+    }
+
     /// The picture fit of a video scene: the user's own choice, else the scene's.
     func fit(for sceneID: String) -> SceneFit {
         config.fitOverrides[sceneID] ?? library.scene(id: sceneID)?.manifest.fit ?? SceneFit()
@@ -154,7 +196,7 @@ final class WallpaperEngine {
         config.save()
         applyAll(force: false)
         updateSystemWallpapers()
-        onStateChange?()
+        changed()
     }
 
     /// Moves a user scene to the Trash.
@@ -180,7 +222,7 @@ final class WallpaperEngine {
         library.reload()
         applyAll(force: true)
         updateSystemWallpapers()
-        onStateChange?()
+        changed()
     }
 
     private func applyAll(force: Bool) {
@@ -248,7 +290,7 @@ final class WallpaperEngine {
             lastLoggedState = state
             Log.engine.info("Odtwarzanie: \(state, privacy: .public)")
         }
-        onStateChange?()
+        changed()
     }
 
     func setUserPaused(_ paused: Bool) {

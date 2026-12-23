@@ -21,8 +21,30 @@ Najlepiej trzymać jedną kopię w `~/Applications`: system zapamiętuje ścież
 tapet, a `--install` wyrejestrowuje kopię z `build/`.
 
 Ikona ✨📺 w pasku menu: wybór sceny i presetu (dla wszystkich monitorów albo jednego),
-dopasowanie obrazu sceny wideo, pauza (⌘P), następna scena (⌘N), „Dodaj z YouTube…” (⌘I),
-energia, folder scen, autostart, „O Scence”.
+dopasowanie obrazu sceny wideo, pauza (⌘P), następna scena (⌘N), „Biblioteka…” (⌘L),
+„Dodaj z YouTube…” (⌘I), energia, folder scen, autostart, „O Scence”.
+
+Sceny w menu są pogrupowane. Animacje (Matrix, Soft Motion) i „Filmy Apple” są na
+górze, a Twoje filmy trafiają do podmenu według źródła: „YouTube (N)”, „Na żywo (N)”,
+„Moje filmy (N)”, „Filmy z sieci (N)”, z miniaturami. Dziesięć importów to jedna
+pozycja w menu, a nie dziesięć.
+
+## Biblioteka (⌘L)
+
+Okno z kartami wszystkich scen: po lewej źródła (Animacje, Filmy Apple, YouTube, Na
+żywo, Moje filmy) z liczbą scen, u góry wyszukiwarka, a przy kilku monitorach wybór
+monitora. Kliknięcie karty ustawia tapetę. Prawy przycisk daje dopasowanie obrazu
+(wypełnij albo cały kadr na rozmytym tle), pobranie albo usunięcie filmu Apple, stronę
+źródła, „Pokaż w Finderze” i usunięcie własnej sceny do Kosza.
+
+- Każdy preset Matrixa i Soft Motion ma własną kartę z podglądem. Sceny Metal renderują
+  się poza ekranem w kilka milisekund. Strony WebGL grają po ok. 6 s w ukrytym oknie
+  pod tapetą. Podglądy czekają w `Cache/Thumbnails` i odnawiają się po zmianie sceny.
+- „Filmy Apple” to cały katalog z macOS (156 filmów: krajobrazy, miasta, pod wodą,
+  Ziemia z kosmosu) z polskimi nazwami systemu. Ikona chmurki oznacza, że film pobierze
+  się przy wyborze.
+- Plik wideo upuszczony na okno (albo „Dodaj film z dysku…”) otwiera okno importu z tym
+  plikiem: fragment, tytuł i dopasowanie do ekranu jak przy YouTube.
 
 ## Sceny
 
@@ -34,9 +56,11 @@ Wbudowane:
   12 wersji (klasyczna, 3D, Resurrections, Operator, Megacity…). Około 20–30% jednego rdzenia.
 - **Soft Motion**: dwa miękkie światła krążące po elipsie (port z Wallnetic, MIT), presety
   Laguna, Żar, Zorza. Poniżej 1% jednego rdzenia.
-- **Filmy Apple (Aerial)**: pięć ujęć z katalogu, który macOS trzyma na dysku (zorza,
-  Hongkong nocą, meduzy z Palau, jezioro Tahoe, Islandia). Film pobiera się z serwerów
-  Apple przy pierwszym wyborze (300 MB – 1,3 GB) do `Cache/Aerials`.
+- **Filmy Apple (Aerial)**: w menu pięć ujęć (zorza, Hongkong, meduzy z Palau, jezioro
+  Tahoe, Islandia) i filmy już pobrane, w bibliotece cały katalog 156 filmów, który
+  macOS trzyma na dysku. Film pobiera się z serwerów Apple przy pierwszym wyborze
+  (300 MB – 1,3 GB) do `Cache/Aerials`. Każdy pobrany film trafia też do Ustawień
+  systemowych (ekran blokady, wygaszacz).
 
 Własne sceny trafiają do `~/Library/Application Support/Scenka/Scenes/<id>/`, każda
 z plikiem `scene.json`, który opisano w [docs/PLAN.md](docs/PLAN.md). Biblioteka
@@ -106,6 +130,8 @@ killall WallpaperAgent   # system sam go uruchomi; tapeta mignie
 ```bash
 open -g "scenka://set?id=matrix-webgl&preset=3d"
 open -g "scenka://set?id=matrix-metal&preset=red&display=<UUID>"
+open -g "scenka://set?shot=HK_B005_C011"   # dowolny film z katalogu Apple
+open "scenka://library?section=apple"      # biblioteka (apple, youtube, live, files, animations)
 open -g "scenka://pause"     # też: resume, toggle, next, reload
 open -g "scenka://fps?value=30"
 open -g "scenka://snapshot"  # migawki do ~/Library/Application Support/Scenka/Cache/Snapshots

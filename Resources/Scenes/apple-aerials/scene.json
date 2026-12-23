@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "apple-aerials",
-  "title": "Apple Aerials",
+  "title": "Filmy Apple",
   "kind": "video",
   "tags": ["Apple", "Aerial", "film"],
   "fit": { "mode": "fill" },

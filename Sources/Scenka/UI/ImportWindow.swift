@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import ScenkaCore
 import SwiftUI
 
@@ -14,18 +15,25 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
     private var model: ImportModel?
     weak var engine: WallpaperEngine?
 
-    func show(link: String? = nil, start: Double? = nil) {
+    func show(link: String? = nil, start: Double? = nil, file: URL? = nil) {
         if let window, let model {
-            if let link, model.phase != .importing {
-                model.prefill(link: link, start: start, probe: ImportModel.isKnownVideoSite(link))
+            if model.phase != .importing {
+                if let file {
+                    model.prefill(file: file)
+                } else if let link {
+                    model.prefill(link: link, start: start, probe: ImportModel.isKnownVideoSite(link))
+                }
             }
+            window.title = model.file == nil ? "Dodaj scenę z YouTube" : "Dodaj film z dysku"
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
             return
         }
         let model = ImportModel(engine: engine)
         model.onClose = { [weak self] in self?.window?.close() }
-        if let link {
+        if let file {
+            model.prefill(file: file)
+        } else if let link {
             model.prefill(link: link, start: start, probe: ImportModel.isKnownVideoSite(link))
         } else if let copied = NSPasteboard.general.string(forType: .string), ImportModel.looksLikeLink(copied) {
             model.prefill(link: copied, start: nil, probe: false)
@@ -33,7 +41,7 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
         let hosting = NSHostingView(rootView: ImportView(model: model))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 600),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Dodaj scenę z YouTube"
+        window.title = file == nil ? "Dodaj scenę z YouTube" : "Dodaj film z dysku"
         window.contentView = hosting
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -77,6 +85,8 @@ final class ImportModel: ObservableObject {
     }
 
     @Published var link = ""
+    /// A video file from disk (dropped on the library or chosen there) instead of a link.
+    @Published var file: URL?
     @Published var phase: Phase = .idle
     @Published var info: RemoteVideoInfo?
     @Published var thumbnail: NSImage? {
@@ -128,9 +138,78 @@ final class ImportModel: ObservableObject {
     }
 
     func prefill(link: String, start: Double?, probe: Bool = true) {
+        file = nil
         self.link = link.trimmingCharacters(in: .whitespacesAndNewlines)
         requestedStart = start
         if probe { self.probe() }
+    }
+
+    /// A video file: read its length and size, show it like a checked link.
+    func prefill(file: URL) {
+        task?.cancel()
+        self.file = file
+        link = ""
+        requestedStart = nil
+        phase = .probing
+        message = nil
+        info = nil
+        thumbnail = nil
+        stage = .checking
+        task = Task { [weak self] in
+            do {
+                let info = try await Self.describe(file)
+                guard !Task.isCancelled else { return }
+                self?.apply(info)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.fail(error)
+            }
+        }
+    }
+
+    /// Switches back from a file to a link.
+    func useLinkInstead() {
+        task?.cancel()
+        file = nil
+        info = nil
+        thumbnail = nil
+        phase = .idle
+        message = nil
+        stage = nil
+    }
+
+    func chooseFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Wybierz film na tapetę"
+        panel.allowedContentTypes = LibraryModel.videoTypes
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url { prefill(file: url) }
+    }
+
+    nonisolated static func describe(_ file: URL) async throws -> RemoteVideoInfo {
+        let asset = AVURLAsset(url: file)
+        let duration = try await asset.load(.duration).seconds
+        guard let track = try await asset.loadTracks(withMediaType: .video).first, duration > 0 else {
+            throw NSError(domain: "Scenka", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                "W pliku „\(file.lastPathComponent)” nie ma obrazu wideo, który macOS umie odczytać."])
+        }
+        let (size, transform, fps) = try await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+        let shown = CGRect(origin: .zero, size: size).applying(transform)
+        return .localFile(file, duration: duration, width: Int(abs(shown.width).rounded()),
+                          height: Int(abs(shown.height).rounded()), fps: fps > 0 ? Double(fps) : nil)
+    }
+
+    private func loadFileThumbnail(_ file: URL, duration: Double) {
+        Task { [weak self] in
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 1280, height: 1280)
+            let time = CMTime(seconds: duration * 0.3, preferredTimescale: 600)
+            guard let image = try? await generator.image(at: time).image else { return }
+            if self?.file == file {
+                self?.thumbnail = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+            }
+        }
     }
 
     /// The picture the previews show: without black bars when they will be cut.
@@ -171,6 +250,7 @@ final class ImportModel: ObservableObject {
     }
 
     func probe() {
+        file = nil
         let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.looksLikeLink(link) else {
             message = "To nie wygląda na link (https://…)."
@@ -207,7 +287,11 @@ final class ImportModel: ObservableObject {
             fromText = TimeCode.format(start)
             toText = end >= duration ? Self.exact(duration) : TimeCode.format(end)
         }
-        loadThumbnail(info)
+        if let file {
+            loadFileThumbnail(file, duration: info.duration ?? 0)
+        } else {
+            loadThumbnail(info)
+        }
     }
 
     /// The full length, rounded down so it never exceeds the video.
@@ -256,10 +340,17 @@ final class ImportModel: ObservableObject {
         message = nil
         stage = info.isLive ? .finishing : .downloading(nil)
         let options2 = options
+        let file = self.file
         task = Task { [weak self, importer] in
             do {
                 let folder: URL
-                if info.isLive {
+                if let file {
+                    folder = try await importer.importFile(file, options: options2) { stage in
+                        Task { @MainActor in
+                            if self?.phase == .importing { self?.stage = stage }
+                        }
+                    }
+                } else if info.isLive {
                     folder = try await importer.addStream(info, fit: options2.fit, title: options2.title)
                 } else {
                     folder = try await importer.importVideo(info, options: options2) { stage in
@@ -317,19 +408,33 @@ struct ImportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                TextField("Link do filmu (YouTube, Vimeo…)", text: $model.link)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { model.probe() }
-                    .disabled(model.phase == .importing)
-                Button("Sprawdź") { model.probe() }
-                    .disabled(model.busy || model.link.isEmpty)
+            if let file = model.file {
+                HStack(spacing: 8) {
+                    Image(systemName: "film").foregroundStyle(.secondary)
+                    Text(file.lastPathComponent)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button("Inny plik…") { model.chooseFile() }
+                        .disabled(model.phase == .importing)
+                    Button("Link zamiast pliku") { model.useLinkInstead() }
+                        .disabled(model.phase == .importing)
+                }
+            } else {
+                HStack {
+                    TextField("Link do filmu (YouTube, Vimeo…)", text: $model.link)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { model.probe() }
+                        .disabled(model.phase == .importing)
+                    Button("Sprawdź") { model.probe() }
+                        .disabled(model.busy || model.link.isEmpty)
+                }
             }
 
             if model.phase == .probing {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Sprawdzam link…").foregroundStyle(.secondary)
+                    Text(model.file == nil ? "Sprawdzam link…" : "Czytam plik…").foregroundStyle(.secondary)
                 }
             }
 
@@ -340,7 +445,7 @@ struct ImportView: View {
                 Divider()
                 options
             } else if model.phase != .probing {
-                Text("Wklej link do filmu i naciśnij Sprawdź. Wybierzesz fragment i dopasowanie do ekranu, a Scenka zrobi z niego płynną pętlę.")
+                Text("Wklej link do filmu i naciśnij Sprawdź (albo upuść plik wideo na okno biblioteki). Wybierzesz fragment i dopasowanie do ekranu, a Scenka zrobi z niego płynną pętlę.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

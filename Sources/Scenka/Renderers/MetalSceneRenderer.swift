@@ -218,6 +218,38 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
         buffer.commit()
     }
 
+    /// One frame at `time` seconds drawn off screen, as if on a screen `pointHeight`
+    /// points tall (glyph sizes are in points). The scene is a function of time, so
+    /// thumbnails and baked loops need no window and do not touch the desktop.
+    func renderImage(time: Double, width: Int, height: Int, pointHeight: CGFloat) -> CGImage? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .managed
+        guard width > 0, height > 0,
+              let texture = device.makeTexture(descriptor: descriptor),
+              let buffer = queue.makeCommandBuffer() else { return nil }
+        encodeFrame(buffer, target: texture, pointHeight: pointHeight, time: Float(time))
+        if let blit = buffer.makeBlitCommandEncoder() {
+            blit.synchronize(resource: texture)
+            blit.endEncoding()
+        }
+        buffer.commit()
+        buffer.waitUntilCompleted()
+        return MetalSceneRenderer.makeImage(from: texture)
+    }
+
+    /// Draws the frame at `time` into a texture the caller owns (e.g. a video
+    /// frame's pixel buffer) and calls `completed` when the GPU is done.
+    func encode(time: Double, into target: MTLTexture, pointHeight: CGFloat, completed: @escaping () -> Void) -> Bool {
+        guard let buffer = queue.makeCommandBuffer() else { return false }
+        encodeFrame(buffer, target: target, pointHeight: pointHeight, time: Float(time))
+        buffer.addCompletedHandler { _ in completed() }
+        buffer.commit()
+        return true
+    }
+
+    var metalDevice: MTLDevice { device }
+
     // MARK: - MTKViewDelegate
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -245,11 +277,11 @@ final class MetalSceneRenderer: NSObject, SceneRenderer, MTKViewDelegate {
     }
 
     /// One frame into `target` (a drawable or a snapshot texture).
-    private func encodeFrame(_ buffer: MTLCommandBuffer, target: MTLTexture, pointHeight: CGFloat) {
+    private func encodeFrame(_ buffer: MTLCommandBuffer, target: MTLTexture, pointHeight: CGFloat, time fixedTime: Float? = nil) {
         guard let scenePipeline else { return }
         let width = target.width, height = target.height
         let pxPerPt = Float(CGFloat(height) / max(1, pointHeight))
-        let time = sceneTime
+        let time = fixedTime ?? sceneTime
         let atlasTexture = atlas?.texture ?? fallbackTexture
         let byteCount = uniforms.count * MemoryLayout<Float>.stride
 

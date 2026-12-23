@@ -8,6 +8,8 @@ import ScenkaCore
 ///     open -g "scenka://pause"   ·  "scenka://resume"  ·  "scenka://toggle"
 ///     open -g "scenka://next"    ·  "scenka://reload"  ·  "scenka://snapshot"
 ///     open -g "scenka://fps?value=30"                          # 30 or 60 fps for scenes drawn in code
+///     open -g "scenka://set?shot=HK_B005_C011"                  # any film from Apple's catalog
+///     open "scenka://library?section=apple"                     # the library window (apple, youtube, live…)
 ///
 /// Any web page can open such a link too, so it only does harmless things:
 /// switching to a scene already in the library, pausing, a snapshot to the cache.
@@ -24,6 +26,10 @@ enum URLCommands {
         Log.app.info("Link: \(command, privacy: .public)")
         switch command {
         case "set":
+            if let shot = query["shot"] {
+                engine.setAerial(shot, displayUUID: query["display"])
+                return
+            }
             guard let id = query["id"] else { return }
             engine.setScene(id, preset: query["preset"], displayUUID: query["display"])
         case "pause":
@@ -40,6 +46,13 @@ enum URLCommands {
             engine.writeSnapshots()
         case "snapshot-import":
             MainActor.assumeIsolated { ImportWindowController.shared.writeSnapshot() }
+        case "library":
+            let section = query["section"].flatMap(SceneCategory.init(rawValue:)).map { LibraryModel.Section.category($0) }
+            MainActor.assumeIsolated { LibraryWindowController.shared.show(section: section) }
+        case "dump-menu":
+            StatusMenuController.current?.dumpToLog()
+        case "snapshot-library":
+            MainActor.assumeIsolated { LibraryWindowController.shared.writeSnapshot() }
         case "fps":
             if let value = query["value"].flatMap(Int.init), [30, 60].contains(value) { engine.setSmoothFPS(value) }
         case "import":

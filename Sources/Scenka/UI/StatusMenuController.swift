@@ -23,6 +23,9 @@ final class ActionItem: NSMenuItem {
 /// Icon in the menu bar: scene and preset choice (all displays or one),
 /// pause, energy settings.
 final class StatusMenuController: NSObject, NSMenuDelegate {
+    /// The app's one menu (for the `scenka://dump-menu` test aid).
+    static weak var current: StatusMenuController?
+
     private let engine: WallpaperEngine
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
@@ -38,6 +41,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         statusItem.button?.toolTip = "Scenka – animowane tapety"
         menu.delegate = self
         menu.autoenablesItems = false
+        StatusMenuController.current = self
         statusItem.menu = menu
         engine.onStateChange = { [weak self] in self?.updateIcon() }
         AerialStore.shared.onChange = { [weak self] in
@@ -54,6 +58,24 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) { menuIsOpen = true }
     func menuDidClose(_ menu: NSMenu) { menuIsOpen = false }
 
+    /// Test aid: the menu as an indented list in the log, as it would open now.
+    func dumpToLog() {
+        rebuild()
+        var lines: [String] = []
+        func walk(_ menu: NSMenu, _ depth: Int) {
+            for item in menu.items {
+                if item.isSeparatorItem { lines.append(String(repeating: "  ", count: depth) + "—"); continue }
+                let mark = item.state == .on ? "✓ " : ""
+                let picture = item.image != nil ? " [obraz]" : ""
+                let key = item.keyEquivalent.isEmpty ? "" : " ⌘" + item.keyEquivalent.uppercased()
+                lines.append(String(repeating: "  ", count: depth) + mark + item.title + key + picture + (item.isEnabled ? "" : " (nieaktywne)"))
+                if let submenu = item.submenu { walk(submenu, depth + 1) }
+            }
+        }
+        walk(menu, 0)
+        Log.app.info("Menu:\n\(lines.joined(separator: "\n"), privacy: .public)")
+    }
+
     private func updateIcon() {
         statusItem.button?.appearsDisabled = engine.pauseReason != nil
         let downloads = AerialStore.shared.downloads
@@ -66,7 +88,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
 
         let shared = engine.config.defaultSelection
-        let sharedTitle = title(of: shared)
+        let sharedTitle = engine.title(of: shared)
         let header = NSMenuItem(title: "Scenka: \(sharedTitle)", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
@@ -97,7 +119,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if displays.count > 1 {
             menu.addItem(.separator())
             for display in displays {
-                let item = NSMenuItem(title: "\(display.name): \(title(of: display.selection))", action: nil, keyEquivalent: "")
+                let item = NSMenuItem(title: "\(display.name): \(engine.title(of: display.selection))", action: nil, keyEquivalent: "")
                 let submenu = NSMenu()
                 submenu.autoenablesItems = false
                 if display.hasOwnScene {
@@ -128,6 +150,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(energyItem())
 
         menu.addItem(.separator())
+        menu.addItem(ActionItem("Biblioteka…", key: "l") {
+            MainActor.assumeIsolated { LibraryWindowController.shared.show() }
+        })
         menu.addItem(ActionItem("Dodaj z YouTube…", key: "i") {
             MainActor.assumeIsolated { ImportWindowController.shared.show() }
         })
@@ -164,37 +189,113 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         })
     }
 
-    private func title(of selection: SceneSelection?) -> String {
-        guard let selection, let pkg = engine.library.scene(id: selection.sceneID) else { return "—" }
-        if let preset = pkg.preset(selection.presetID ?? pkg.defaultPresetID), pkg.presets.count > 1 {
-            return "\(pkg.title) · \(preset.title)"
+    /// The scene list. Scenes drawn in code and Apple's films stay at the top
+    /// level; the user's own videos go into one submenu per source (YouTube,
+    /// live streams, files…), so a dozen imports do not stretch the main menu.
+    private func addSceneItems(to menu: NSMenu, current: SceneSelection?, displayUUID: String?) {
+        let scenes = engine.library.scenes
+        for pkg in scenes where pkg.category == .animations {
+            addCodeScene(pkg, to: menu, current: current, displayUUID: displayUUID)
         }
-        return pkg.title
+        if let apple = scenes.first(where: { $0.category == .apple }) {
+            menu.addItem(appleItem(apple, current: current, displayUUID: displayUUID))
+        }
+        for category in SceneCategory.allCases where category.isUserContent {
+            let members = scenes.filter { $0.category == category }
+                .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            guard !members.isEmpty else { continue }
+            let item = NSMenuItem(title: "\(category.title) (\(members.count))", action: nil, keyEquivalent: "")
+            item.image = symbol(category.symbol)
+            item.state = members.contains { $0.id == current?.sceneID } ? .on : .off
+            let submenu = NSMenu()
+            submenu.autoenablesItems = false
+            for pkg in members {
+                let entry = ActionItem(pkg.title, checked: current?.sceneID == pkg.id) { [weak self] in
+                    self?.engine.setScene(pkg.id, preset: pkg.defaultPresetID, displayUUID: displayUUID)
+                }
+                entry.image = thumbnail(of: pkg)
+                submenu.addItem(entry)
+            }
+            submenu.addItem(.separator())
+            submenu.addItem(ActionItem("Pokaż w bibliotece…") {
+                MainActor.assumeIsolated { LibraryWindowController.shared.show(section: .category(category)) }
+            })
+            item.submenu = submenu
+            menu.addItem(item)
+        }
     }
 
-    /// Scene list; a scene with presets gets a submenu.
-    private func addSceneItems(to menu: NSMenu, current: SceneSelection?, displayUUID: String?) {
-        for pkg in engine.library.scenes {
-            let isCurrent = current?.sceneID == pkg.id
-            if pkg.presets.count > 1 {
-                let item = NSMenuItem(title: pkg.title, action: nil, keyEquivalent: "")
-                item.state = isCurrent ? .on : .off
-                let submenu = NSMenu()
-                submenu.autoenablesItems = false
-                let currentPreset = current?.presetID ?? pkg.defaultPresetID
-                for preset in pkg.presets {
-                    submenu.addItem(ActionItem(preset.title, checked: isCurrent && currentPreset == preset.id) { [weak self] in
-                        self?.engine.setScene(pkg.id, preset: preset.id, displayUUID: displayUUID)
-                    })
-                }
-                item.submenu = submenu
-                menu.addItem(item)
-            } else {
-                menu.addItem(ActionItem(pkg.title, checked: isCurrent) { [weak self] in
-                    self?.engine.setScene(pkg.id, preset: pkg.defaultPresetID, displayUUID: displayUUID)
-                })
-            }
+    /// A Metal or web scene: its presets in a submenu.
+    private func addCodeScene(_ pkg: ScenePackage, to menu: NSMenu, current: SceneSelection?, displayUUID: String?) {
+        let isCurrent = current?.sceneID == pkg.id
+        guard pkg.presets.count > 1 else {
+            menu.addItem(ActionItem(pkg.title, checked: isCurrent) { [weak self] in
+                self?.engine.setScene(pkg.id, preset: pkg.defaultPresetID, displayUUID: displayUUID)
+            })
+            return
         }
+        let item = NSMenuItem(title: pkg.title, action: nil, keyEquivalent: "")
+        item.state = isCurrent ? .on : .off
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        let currentPreset = current?.presetID ?? pkg.defaultPresetID
+        for preset in pkg.presets {
+            let entry = ActionItem(preset.title, checked: isCurrent && currentPreset == preset.id) { [weak self] in
+                self?.engine.setScene(pkg.id, preset: preset.id, displayUUID: displayUUID)
+            }
+            entry.image = MainActor.assumeIsolated {
+                SceneThumbnails.shared.menuImage(SceneThumbnails.shared.renderedFileIfReady(sceneID: pkg.id, presetID: preset.id))
+            }
+            submenu.addItem(entry)
+        }
+        item.submenu = submenu
+        menu.addItem(item)
+    }
+
+    /// Apple's films: the five presets, the other films already on disk, and the
+    /// whole catalog in the library.
+    private func appleItem(_ pkg: ScenePackage, current: SceneSelection?, displayUUID: String?) -> NSMenuItem {
+        let store = AerialStore.shared
+        let currentShot = current?.sceneID == pkg.id ? engine.aerialShot(of: current) : nil
+        let item = NSMenuItem(title: pkg.title, action: nil, keyEquivalent: "")
+        item.state = currentShot != nil ? .on : .off
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        var shots = pkg.presets.compactMap { $0.values?["asset"]?.queryString }
+        for entry in store.catalog where !shots.contains(entry.shotID) && store.localFile(entry.shotID) != nil {
+            shots.append(entry.shotID)
+        }
+        if let currentShot, !shots.contains(currentShot) { shots.append(currentShot) }
+        for shot in shots {
+            var title = store.name(shot)
+            if let fraction = store.downloads[shot] {
+                title += " (pobieram \(Int(fraction * 100))%)"
+            } else if store.localFile(shot) == nil {
+                title += " ⬇︎"
+            }
+            let entry = ActionItem(title, checked: shot == currentShot) { [weak self] in
+                self?.engine.setAerial(shot, displayUUID: displayUUID)
+            }
+            entry.image = MainActor.assumeIsolated { SceneThumbnails.shared.menuImage(store.thumbnail(shot)) }
+            submenu.addItem(entry)
+        }
+        submenu.addItem(.separator())
+        submenu.addItem(ActionItem("Wszystkie filmy Apple (\(store.catalog.count))…") {
+            MainActor.assumeIsolated { LibraryWindowController.shared.show(section: .category(.apple)) }
+        })
+        item.submenu = submenu
+        return item
+    }
+
+    private func thumbnail(of pkg: ScenePackage) -> NSImage? {
+        let file = pkg.manifest.thumbnail.map { pkg.url(for: $0) }
+        return MainActor.assumeIsolated { SceneThumbnails.shared.menuImage(file) }
+    }
+
+    private func symbol(_ name: String) -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        image?.isTemplate = true
+        return image
     }
 
     /// Picture fit for a video scene and deleting the user's own scene.

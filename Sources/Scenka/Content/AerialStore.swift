@@ -17,6 +17,17 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
         let url: URL
     }
 
+    /// A film from the system catalog, with its name in Polish and Apple's category.
+    struct CatalogEntry: Hashable {
+        let shotID: String
+        let name: String
+        let group: String
+        let groupOrder: Int
+        let subgroupOrder: Int
+        let order: Int
+        let url: URL
+    }
+
     static let systemFolder = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/com.apple.wallpaper/aerials", isDirectory: true)
     static var cacheFolder: URL { Paths.cache.appendingPathComponent("Aerials", isDirectory: true) }
@@ -25,10 +36,13 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
     private(set) var downloads: [String: Double] = [:]
     /// Called on the main thread when a download progresses, ends or fails.
     var onChange: (() -> Void)?
-    /// Posted on the main thread when a video has been downloaded.
+    /// Posted on the main thread when a video has been downloaded or removed.
     static let didDownload = Notification.Name("local.scenka.aerial-downloaded")
+    /// Posted on the main thread whenever `onChange` runs (progress included).
+    static let changed = Notification.Name("local.scenka.aerials-changed")
 
     private var manifestCache: [String: Asset]?
+    private var catalogCache: [CatalogEntry]?
     private var waiters: [String: [(URL?) -> Void]] = [:]
     private var taskShots: [Int: String] = [:]
     private var lastReported: [String: Double] = [:]
@@ -36,20 +50,91 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
 
     /// Assets from the system manifest, by shotID.
     var manifest: [String: Asset] {
-        if let manifestCache { return manifestCache }
-        var result: [String: Asset] = [:]
+        if manifestCache == nil { loadCatalog() }
+        return manifestCache ?? [:]
+    }
+
+    /// Every film in the system catalog, in Apple's order (category, place, film).
+    var catalog: [CatalogEntry] {
+        if catalogCache == nil { loadCatalog() }
+        return catalogCache ?? []
+    }
+
+    /// Category names that read better than the system's Polish ones ("Poziome" for landscapes).
+    private static let groupNames = [
+        "AerialCategoryLandscapes": "Krajobrazy",
+        "AerialCategoryCities": "Miasta",
+        "AerialCategoryUnderwater": "Pod wodą",
+        "AerialCategorySpace": "Ziemia z kosmosu",
+        "AerialCategoryMac": "Mac",
+    ]
+
+    private func loadCatalog() {
+        var assetsByShot: [String: Asset] = [:]
+        var entries: [CatalogEntry] = []
+        let strings = Self.localizedStrings()
         let file = Self.systemFolder.appendingPathComponent("manifest/entries.json")
         if let data = try? Data(contentsOf: file),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let assets = json["assets"] as? [[String: Any]] {
+            var groups: [String: (title: String, order: Int)] = [:]
+            var subgroups: [String: Int] = [:]
+            for category in json["categories"] as? [[String: Any]] ?? [] {
+                guard let id = category["id"] as? String else { continue }
+                let key = category["localizedNameKey"] as? String ?? ""
+                groups[id] = (Self.groupNames[key] ?? strings[key] ?? key, category["preferredOrder"] as? Int ?? 99)
+                for sub in category["subcategories"] as? [[String: Any]] ?? [] {
+                    if let subID = sub["id"] as? String { subgroups[subID] = sub["preferredOrder"] as? Int ?? 99 }
+                }
+            }
             for asset in assets {
                 guard let shot = asset["shotID"] as? String, let id = asset["id"] as? String,
                       let link = asset["url-4K-SDR-240FPS"] as? String, let url = URL(string: link) else { continue }
-                result[shot] = Asset(shotID: shot, assetID: id, name: asset["accessibilityLabel"] as? String ?? shot, url: url)
+                let label = asset["accessibilityLabel"] as? String ?? shot
+                let name = (asset["localizedNameKey"] as? String).flatMap { strings[$0] } ?? label
+                assetsByShot[shot] = Asset(shotID: shot, assetID: id, name: name, url: url)
+                let group = (asset["categories"] as? [String])?.first.flatMap { groups[$0] } ?? ("Inne", 99)
+                let subgroup = (asset["subcategories"] as? [String])?.first.flatMap { subgroups[$0] } ?? 99
+                entries.append(CatalogEntry(shotID: shot, name: name, group: group.title, groupOrder: group.order,
+                                            subgroupOrder: subgroup, order: asset["preferredOrder"] as? Int ?? 999, url: url))
             }
         }
-        manifestCache = result
-        return result
+        entries.sort { ($0.groupOrder, $0.subgroupOrder, $0.order, $0.name) < ($1.groupOrder, $1.subgroupOrder, $1.order, $1.name) }
+        manifestCache = assetsByShot
+        catalogCache = entries
+    }
+
+    /// The film names macOS ships with the catalog: Polish (the app speaks Polish), else English.
+    private static func localizedStrings() -> [String: String] {
+        let file = systemFolder.appendingPathComponent(
+            "manifest/TVIdleScreenStrings.bundle/Contents/Resources/Localizable.nocache.loctable")
+        guard let data = try? Data(contentsOf: file),
+              let table = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return [:] }
+        for language in ["pl", "en"] {
+            if let strings = table[language] as? [String: String] { return strings }
+        }
+        return [:]
+    }
+
+    /// The downloaded file in Scenka's cache (the one "Usuń pobrany film" removes).
+    func ownFile(_ shotID: String) -> URL? {
+        let own = Self.cacheFolder.appendingPathComponent("\(shotID).mov")
+        return FileManager.default.fileExists(atPath: own.path) ? own : nil
+    }
+
+    /// Frees the disk space of a downloaded film (macOS's own copies are left alone).
+    func removeDownload(_ shotID: String) {
+        guard let file = ownFile(shotID) else { return }
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: Self.cacheFolder.appendingPathComponent("\(shotID).jpg"))
+        Log.engine.info("Aerial \(shotID, privacy: .public): usunięty z dysku")
+        NotificationCenter.default.post(name: Self.didDownload, object: self, userInfo: ["shot": shotID, "removed": true])
+        notifyChange()
+    }
+
+    private func notifyChange() {
+        onChange?()
+        NotificationCenter.default.post(name: Self.changed, object: self)
     }
 
     /// The video on disk, if there is one.
@@ -118,7 +203,7 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
         downloads[shotID] = 0
         Log.engine.info("Aerial \(shotID, privacy: .public): pobieram \(url.lastPathComponent, privacy: .public)")
         task.resume()
-        onChange?()
+        notifyChange()
     }
 
     // MARK: - URLSessionDownloadDelegate (main queue)
@@ -130,7 +215,7 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
         downloads[shot] = fraction
         if fraction - (lastReported[shot] ?? 0) >= 0.01 {
             lastReported[shot] = fraction
-            onChange?()
+            notifyChange()
         }
     }
 
@@ -166,6 +251,6 @@ final class AerialStore: NSObject, URLSessionDownloadDelegate {
         for completion in waiters.removeValue(forKey: shot) ?? [] {
             completion(ok ? file : nil)
         }
-        onChange?()
+        notifyChange()
     }
 }

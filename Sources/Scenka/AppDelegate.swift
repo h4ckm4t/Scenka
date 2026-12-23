@@ -21,7 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let engine = WallpaperEngine()
         self.engine = engine
         statusMenu = StatusMenuController(engine: engine)
-        MainActor.assumeIsolated { ImportWindowController.shared.engine = engine }
+        MainActor.assumeIsolated {
+            ImportWindowController.shared.engine = engine
+            LibraryWindowController.shared.engine = engine
+            SceneThumbnails.shared.library = engine.library
+        }
         engine.start()
         Log.app.info("Scenka uruchomiona, scen: \(engine.library.scenes.count, privacy: .public)")
 

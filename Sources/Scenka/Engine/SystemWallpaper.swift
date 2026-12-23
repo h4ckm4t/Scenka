@@ -48,12 +48,21 @@ enum SystemWallpaper {
         for pkg in library.scenes where pkg.manifest.kind == .video {
             let fit = Fit(fitOverrides[pkg.id] ?? pkg.manifest.fit ?? SceneFit())
             if pkg.manifest.source?.type == "aerial" {
-                // Apple's aerials: each downloaded preset is a wallpaper of its own.
+                // Apple's films: every one on disk is a wallpaper of its own. The
+                // presets keep their ids, so a choice made in System Settings survives.
+                let store = AerialStore.shared
+                var presetIDs: [String: String] = [:]
+                var shots: [String] = []
                 for preset in pkg.presets {
-                    guard case .string(let shot)? = preset.values?["asset"],
-                          let file = AerialStore.shared.localFile(shot) else { continue }
-                    let still = AerialStore.shared.poster(shot) ?? AerialStore.shared.thumbnail(shot)
-                    items.append(Item(id: "\(pkg.id)/\(preset.id)", title: preset.title, video: file.path,
+                    guard case .string(let shot)? = preset.values?["asset"] else { continue }
+                    presetIDs[shot] = preset.id
+                    shots.append(shot)
+                }
+                shots += store.catalog.map(\.shotID).filter { presetIDs[$0] == nil }
+                for shot in shots {
+                    guard let file = store.localFile(shot) else { continue }
+                    let still = store.poster(shot) ?? store.thumbnail(shot)
+                    items.append(Item(id: "\(pkg.id)/\(presetIDs[shot] ?? shot)", title: store.name(shot), video: file.path,
                                       thumbnail: still?.path, fit: fit))
                 }
                 continue

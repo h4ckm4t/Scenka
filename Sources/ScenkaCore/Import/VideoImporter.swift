@@ -32,6 +32,16 @@ public struct RemoteVideoInfo: Sendable, Hashable {
     }
 }
 
+extension RemoteVideoInfo {
+    /// A video file on disk, described like a link so the import window can show it.
+    public static func localFile(_ file: URL, duration: Double, width: Int?, height: Int?, fps: Double?) -> RemoteVideoInfo {
+        let name = file.deletingPathExtension().lastPathComponent
+        return RemoteVideoInfo(id: name, title: name, uploader: nil, duration: duration, width: width, height: height,
+                               fps: fps, isLive: false, webpageURL: file.absoluteString, sourceLink: file.path,
+                               thumbnailURL: nil, extractor: "file")
+    }
+}
+
 /// The user's choices in the import window.
 public struct ImportOptions: Sendable {
     /// Fragment start and end in seconds; `nil` = start or end of the video.
