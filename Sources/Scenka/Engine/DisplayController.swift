@@ -8,6 +8,8 @@ final class DisplayController {
     let displayUUID: String
     private(set) var screen: NSScreen
     let window: DesktopWindow
+    /// Clock, date and weather, always above the scene.
+    let overlay: OverlayView
 
     private(set) var renderer: SceneRenderer?
     private(set) var selection: SceneSelection?
@@ -25,6 +27,13 @@ final class DisplayController {
         self.screen = screen
         self.displayUUID = screen.displayUUID
         self.window = DesktopWindow(screen: screen)
+        self.overlay = OverlayView(screen: screen)
+        if let content = window.contentView {
+            overlay.frame = content.bounds
+            content.addSubview(overlay)
+        }
+        let overlay = self.overlay
+        MainActor.assumeIsolated { OverlayCenter.shared.register(overlay) }
         window.orderFrontRegardless()
 
         occlusionToken = NotificationCenter.default.addObserver(
@@ -50,6 +59,7 @@ final class DisplayController {
     func update(screen: NSScreen) {
         self.screen = screen
         window.setFrame(screen.frame, display: true)
+        overlay.update(screen: screen)
     }
 
     /// Shows a scene. Unless `force` is set, does nothing when the same scene with the same settings is already playing.
@@ -77,6 +87,10 @@ final class DisplayController {
         view.wantsLayer = true
         view.alphaValue = 0
         content.addSubview(view)
+        // The new scene goes on top of the old one; the overlay stays above both.
+        content.addSubview(overlay, positioned: .above, relativeTo: nil)
+        overlay.apply(sceneLook: OverlayLook.suggested(
+            by: pkg, values: pkg.resolvedValues(presetID: selection.presetID, overrides: selection.overrides)))
 
         var revealed = false
         let reveal = { [weak self, weak next] in
@@ -110,6 +124,29 @@ final class DisplayController {
     func snapshot(_ completion: @escaping (CGImage?) -> Void) {
         guard let renderer else { completion(nil); return }
         renderer.snapshot(completion)
+    }
+
+    /// Test aid: the scene with the overlay drawn on it, as the desktop shows them
+    /// (without the icons and windows above).
+    func desktopSnapshot(_ completion: @escaping (CGImage?) -> Void) {
+        snapshot { [weak self] image in
+            guard let self, let image else { completion(image); return }
+            completion(self.drawOverlay(on: image))
+        }
+    }
+
+    private func drawOverlay(on scene: CGImage) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: scene.width, height: scene.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        context.draw(scene, in: CGRect(x: 0, y: 0, width: scene.width, height: scene.height))
+        if !overlay.isHidden, let layer = overlay.layer, overlay.bounds.width > 0 {
+            let scale = CGFloat(scene.width) / overlay.bounds.width
+            context.scaleBy(x: scale, y: scale)
+            layer.render(in: context)
+        }
+        return context.makeImage()
     }
 
     func close() {

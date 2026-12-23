@@ -170,9 +170,23 @@ Rodzaje (`kind`):
   - [x] README ze zrzutami. Zrzuty okien robi sama Scenka (`scenka://debug`, domyślnie
     wyłączone), bo od macOS 15 nawet własne okna wymagają zgody na nagrywanie ekranu.
   - [ ] Podpis Developer ID i notaryzacja (wymaga konta Apple Developer), Homebrew cask.
-- [ ] **Faza 5, dodatki:** efekty (przyciemnienie, rozmycie, tint, winieta, nasycenie),
-  nakładki (zegar, data, pogoda z Open-Meteo, „teraz odtwarzane”, nazwy miejsc w Aerials),
-  sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.
+- [ ] **Faza 5, dodatki.** Kolejność ustalona 2026-12-23: 1) nakładki, 2) efekty obrazu,
+  3) nowe źródła (Shadertoy, strony z tapetami, sceny interaktywne), 4) Pexels/Pixabay
+  (klucz API użytkownika), 5) wersja na Linuksa (Debian i pochodne, Wayland; szczegóły
+  później), 6) nagrywanie Matrixa WebGL do pętli (użytkownik woli wygląd Metal).
+  - [x] Nakładki (2026-12-23): zegar i data, pogoda z Open-Meteo (lokalizacja Maca,
+    współrzędne zaokrąglone do 2 miejsc, nazwa miejscowości z `MKReverseGeocodingRequest`,
+    odświeżanie co 30 min). Widok nad rendererem w oknie tapety, `hitTest` zwraca nil.
+    Styl „według sceny”: Matrix = kolor presetu, czcionka o stałej szerokości, poświata
+    i ciemne radialne tło pod tekstem; filmy = biały tekst systemowy z cieniem. Domyślnie
+    lewy dolny róg, do wyboru 5 położeń. Hardened runtime wymaga uprawnienia
+    `com.apple.security.personal-information.location`.
+  - [x] Okno Ustawienia (⌘,): nakładki, energia, płynność, ekran blokady (nagrania),
+    miejsce na kopie filmów z sieci, autostart.
+  - [ ] Nakładki na ekranie blokady i w wygaszaczu (rozszerzenie rysuje je samo).
+  - [ ] „Teraz odtwarzane” i nazwy miejsc w filmach Apple.
+  - [ ] Efekty obrazu: przyciemnienie, rozmycie, tint, winieta, nasycenie.
+  - [ ] Sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.
 
 ## Przegląd bezpieczeństwa i prywatności (2026-12-23)
 

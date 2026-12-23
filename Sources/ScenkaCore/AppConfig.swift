@@ -40,6 +40,36 @@ public struct EnergySettings: Codable, Hashable, Sendable {
     }
 }
 
+/// Clock, date and weather drawn over the wallpaper (under the desktop icons).
+public struct OverlaySettings: Codable, Hashable, Sendable {
+    public enum Position: String, Codable, CaseIterable, Sendable {
+        case bottomLeft, topLeft, topCenter, topRight, bottomRight
+    }
+
+    /// `scene`: Matrix-like on Matrix scenes (their colour, monospaced, glowing),
+    /// like the lock screen clock elsewhere.
+    public enum Style: String, Codable, CaseIterable, Sendable {
+        case scene, matrix, system
+    }
+
+    public var clock = true
+    /// Needs the Mac's location (asked once); data from Open-Meteo.
+    public var weather = false
+    public var position: Position = .bottomLeft
+    public var style: Style = .scene
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = OverlaySettings()
+        clock = (try? c.decodeIfPresent(Bool.self, forKey: .clock)) ?? d.clock
+        weather = (try? c.decodeIfPresent(Bool.self, forKey: .weather)) ?? d.weather
+        position = (try? c.decodeIfPresent(Position.self, forKey: .position)) ?? d.position
+        style = (try? c.decodeIfPresent(Style.self, forKey: .style)) ?? d.style
+    }
+}
+
 /// The app settings, saved to `config.json`.
 public struct AppConfig: Codable, Sendable {
     /// Scene on every display that has no scene of its own.
@@ -57,6 +87,7 @@ public struct AppConfig: Codable, Sendable {
     public var recordForLockScreen = true
     /// Size limit of the copies of videos played from the network, in GB.
     public var streamCacheGB: Double = 20
+    public var overlay = OverlaySettings()
 
     public init() {}
 
@@ -71,6 +102,7 @@ public struct AppConfig: Codable, Sendable {
         fitOverrides = (try? c.decodeIfPresent([String: SceneFit].self, forKey: .fitOverrides)) ?? d.fitOverrides
         recordForLockScreen = try c.decodeIfPresent(Bool.self, forKey: .recordForLockScreen) ?? d.recordForLockScreen
         streamCacheGB = try c.decodeIfPresent(Double.self, forKey: .streamCacheGB) ?? d.streamCacheGB
+        overlay = (try? c.decodeIfPresent(OverlaySettings.self, forKey: .overlay)) ?? d.overlay
     }
 
     public static func load() -> AppConfig {

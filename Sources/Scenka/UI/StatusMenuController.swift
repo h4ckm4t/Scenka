@@ -163,8 +163,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         })
 
         menu.addItem(.separator())
+        menu.addItem(overlayItem())
         menu.addItem(energyItem())
         menu.addItem(lockScreenItem())
+        menu.addItem(ActionItem("Ustawienia…", key: ",") {
+            MainActor.assumeIsolated { SettingsWindowController.shared.show() }
+        })
 
         menu.addItem(.separator())
         menu.addItem(ActionItem("Biblioteka…", key: "l") {
@@ -429,6 +433,64 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 NSWorkspace.shared.open(url)
             }
         })
+        item.submenu = submenu
+        return item
+    }
+
+    /// Clock, date and weather over the wallpaper.
+    private func overlayItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Nakładki", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        let overlay = engine.config.overlay
+        submenu.addItem(ActionItem("Zegar i data", checked: overlay.clock) { [weak self] in
+            self?.engine.setOverlay { $0.clock.toggle() }
+        })
+        submenu.addItem(ActionItem("Pogoda", checked: overlay.weather) { [weak self] in
+            self?.engine.setOverlay { $0.weather.toggle() }
+        })
+        if overlay.weather {
+            let weather = MainActor.assumeIsolated { WeatherService.shared }
+            let status = NSMenuItem(title: "   " + MainActor.assumeIsolated { weather.menuStatus }, action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            submenu.addItem(status)
+            if MainActor.assumeIsolated({ weather.state == .denied }) {
+                submenu.addItem(ActionItem("   Włącz lokalizację dla Scenki…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") {
+                        NSWorkspace.shared.open(url)
+                    }
+                })
+            }
+        }
+        submenu.addItem(.separator())
+
+        let places: [(OverlaySettings.Position, String)] = [
+            (.bottomLeft, "Lewy dolny róg"), (.topLeft, "Lewy górny róg"), (.topCenter, "Środek u góry"),
+            (.topRight, "Prawy górny róg"), (.bottomRight, "Prawy dolny róg"),
+        ]
+        let placeItem = NSMenuItem(title: "Położenie", action: nil, keyEquivalent: "")
+        let placeMenu = NSMenu()
+        for (position, title) in places {
+            placeMenu.addItem(ActionItem(title, checked: overlay.position == position) { [weak self] in
+                self?.engine.setOverlay { $0.position = position }
+            })
+        }
+        placeItem.submenu = placeMenu
+        submenu.addItem(placeItem)
+
+        let styles: [(OverlaySettings.Style, String)] = [
+            (.scene, "Według sceny"), (.matrix, "Jak w Matrixie"), (.system, "Systemowy"),
+        ]
+        let styleItem = NSMenuItem(title: "Styl", action: nil, keyEquivalent: "")
+        let styleMenu = NSMenu()
+        for (style, title) in styles {
+            styleMenu.addItem(ActionItem(title, checked: overlay.style == style) { [weak self] in
+                self?.engine.setOverlay { $0.style = style }
+            })
+        }
+        styleItem.submenu = styleMenu
+        submenu.addItem(styleItem)
+
         item.submenu = submenu
         return item
     }

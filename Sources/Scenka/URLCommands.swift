@@ -10,6 +10,7 @@ import ScenkaCore
 ///     open -g "scenka://fps?value=30"                          # 30 or 60 fps for scenes drawn in code
 ///     open -g "scenka://set?shot=HK_B005_C011"                  # any film from Apple's catalog
 ///     open "scenka://library?section=apple"                     # the library window (apple, youtube, live…)
+///     open "scenka://settings"                                  # the settings window
 ///
 /// Any web page can open such a link too, so it only does harmless things:
 /// switching to a scene already in the library, pausing, a snapshot to the cache.
@@ -51,6 +52,12 @@ enum URLCommands {
             MainActor.assumeIsolated { LibraryWindowController.shared.show(section: section) }
         case "dump-menu":   // the menu as text in Cache/Snapshots/menu.txt
             MainActor.assumeIsolated { if DebugCommands.enabled { StatusMenuController.current?.dumpToLog() } }
+        case "settings":   // the settings window
+            MainActor.assumeIsolated { SettingsWindowController.shared.show() }
+        case "snapshot-settings":
+            MainActor.assumeIsolated { if DebugCommands.enabled { SettingsWindowController.shared.writeSnapshot() } }
+        case "desktop-shot":   // the scene with the overlay, Cache/Snapshots/desktop-N.png
+            if MainActor.assumeIsolated({ DebugCommands.enabled }) { engine.writeDesktopSnapshots() }
         case "snapshot-library":
             MainActor.assumeIsolated { if DebugCommands.enabled { LibraryWindowController.shared.writeSnapshot() } }
         case "debug":   // test aids, off unless `defaults write local.scenka.app debugCommands -bool true`

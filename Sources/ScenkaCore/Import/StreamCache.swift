@@ -83,6 +83,11 @@ public final class StreamCache {
         for id in orphans where running?.id != id { remove(id) }
     }
 
+    /// After the limit went down: drop the copies used longest ago until the rest fits.
+    public func trim() {
+        evict(keeping: running?.id ?? "")
+    }
+
     /// Bytes on disk, for the menu.
     public var totalBytes: Int64 {
         Self.entries().reduce(0) { $0 + $1.size }

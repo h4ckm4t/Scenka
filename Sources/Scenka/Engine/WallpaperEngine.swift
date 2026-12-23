@@ -72,6 +72,8 @@ final class WallpaperEngine {
             self?.changed()
         }
         MainActor.assumeIsolated { StreamCache.shared.limitBytes = Int64(config.streamCacheGB * 1_073_741_824) }
+        let overlay = config.overlay
+        MainActor.assumeIsolated { OverlayCenter.shared.apply(overlay) }
         pruneStreamCache()
 
         power.onChange = { [weak self] in self?.updatePlayback() }
@@ -137,6 +139,40 @@ final class WallpaperEngine {
         }
         pendingRecording = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
+    }
+
+    /// Clock, date and weather over the wallpaper (menu › Nakładki).
+    func setOverlay(_ change: (inout OverlaySettings) -> Void) {
+        change(&config.overlay)
+        config.save()
+        let overlay = config.overlay
+        MainActor.assumeIsolated { OverlayCenter.shared.apply(overlay) }
+        changed()
+    }
+
+    /// Test aid: each display's scene with the overlay, as PNGs in Cache/Snapshots.
+    func writeDesktopSnapshots() {
+        for (index, controller) in displays.values.sorted(by: { $0.name < $1.name }).enumerated() {
+            controller.desktopSnapshot { image in
+                guard let image else { return }
+                let url = Paths.snapshots.appendingPathComponent("desktop-\(index).png")
+                if PNGWriter.writePNG(image, to: url) {
+                    Log.engine.info("Migawka pulpitu: \(url.lastPathComponent, privacy: .public) \(image.width, privacy: .public)×\(image.height, privacy: .public)")
+                }
+            }
+        }
+    }
+
+    /// Room for the copies of videos played from the network (Ustawienia › Filmy z sieci).
+    func setStreamCacheGB(_ gb: Double) {
+        config.streamCacheGB = min(500, max(1, gb))
+        config.save()
+        let bytes = Int64(config.streamCacheGB * 1_073_741_824)
+        MainActor.assumeIsolated {
+            StreamCache.shared.limitBytes = bytes
+            StreamCache.shared.trim()
+        }
+        changed()
     }
 
     func setRecordForLockScreen(_ on: Bool) {

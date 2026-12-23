@@ -42,6 +42,9 @@
 - **Ekran blokady i wygaszacz:** pozycja „Jak na pulpicie” w Ustawieniach systemowych pokazuje
   to samo co pulpit. Animacje Metal Scenka sama nagrywa do pętli wideo.
 - **Biblioteka** z podglądami wszystkich scen, wyszukiwarką i przeciąganiem plików.
+- **Nakładki:** zegar, data i pogoda na tapecie, pod ikonami. Na Matrixie świecą w kolorze
+  deszczu kodu, na filmach wyglądają jak zegar na ekranie blokady.
+- **Ustawienia (⌘,)** z przełącznikami nakładek, energii, ekranu blokady i miejsca na filmy.
 - **Oszczędzanie energii:** pauza przy blokadzie, uśpieniu, wygaszaczu, aplikacji na pełnym
   ekranie, w trybie niskiego zużycia energii i przy wysokiej temperaturze. Na baterii
   animacje grają w 30 kl./s.
@@ -85,7 +88,8 @@ Wolisz najpierw przeczytać skrypt? Jest w [scripts/install.sh](scripts/install.
 
 Scenka to ikona ✨📺 w pasku menu. Tam wybierasz scenę i preset (dla wszystkich monitorów
 albo jednego), dopasowanie obrazu, pauzę (⌘P), następną scenę (⌘N), bibliotekę (⌘L),
-import z YouTube (⌘I), opcje energii i autostart.
+import z YouTube (⌘I), nakładki, opcje energii i autostart. Wszystkie przełączniki są też
+w oknie **Ustawienia… (⌘,)**.
 
 Animacje (Matrix, Soft Motion) i Filmy Apple są w menu na górze. Twoje filmy trafiają do
 podmenu według źródła: „YouTube (N)”, „Na żywo (N)”, „Moje filmy (N)”. Dziesięć importów to
@@ -240,6 +244,19 @@ Link może otworzyć każda strona internetowa, więc linki robią tylko nieszko
 przełączają sceny z biblioteki, pauzują, robią migawkę. `scenka://import?url=…` tylko
 wypełnia okno importu.
 
+## Nakładki
+
+Zegar z datą i pogoda leżą na tapecie, pod ikonami i oknami. Włączasz je w menu › Nakładki
+albo w Ustawieniach (⌘,), tam też wybierasz róg ekranu i styl:
+
+- **Według sceny:** na Matrixie zielona czcionka o stałej szerokości z poświatą w kolorze
+  presetu, na filmach biała czcionka systemowa z cieniem.
+- **Jak w Matrixie** albo **Systemowy:** jeden styl na każdej scenie.
+
+Pogoda pochodzi z [Open-Meteo](https://open-meteo.com) (bez klucza i bez konta) i odświeża się
+co 30 minut. Przy pierwszym włączeniu macOS pyta o zgodę na lokalizację; nazwę miejscowości
+podaje mapa Apple. Do Open-Meteo trafia położenie zaokrąglone do ok. 1 km.
+
 ## Energia
 
 Tapeta wstrzymuje się przy zablokowanym ekranie, uśpieniu, wygaszaczu, przełączeniu
@@ -252,10 +269,13 @@ kurtyna.
 
 Scenka nie zbiera żadnych danych i nic nie wysyła o Tobie. Z siecią łączy się tylko po filmy Apple (serwery Apple),
 po filmy, miniatury, transmisje i filmy grane z sieci z YouTube (yt-dlp i sam proces
-Scenki). Strony WebGL grają
+Scenki), a przy włączonej pogodzie po prognozę z Open-Meteo. Strony WebGL grają
 offline. Zapora w stylu [LuLu](https://objective-see.org/products/lulu.html) musi przepuścić
 Scenkę oraz yt-dlp i ffmpeg.
 
+- **Lokalizacja:** tylko dla pogody i tylko po Twojej zgodzie. Do Open-Meteo trafia
+  położenie zaokrąglone do dwóch miejsc po przecinku (ok. 1 km), a Scenka nigdzie go nie
+  zapisuje.
 - **Schowek:** okno importu wpisuje link ze schowka, ale od macOS 15.4 najpierw pyta system,
   czy w schowku jest adres. Inna zawartość schowka (hasło, wiadomość) nie jest czytana.
 - **Logi:** tytuły filmów, adresy i ścieżki są w logach systemowych oznaczone jako prywatne,

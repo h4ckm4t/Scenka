@@ -41,6 +41,10 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 s3ga · licencja MIT</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Scenka pokazuje na tapecie pogodę dla Twojej okolicy. Do Open-Meteo trafia tylko położenie zaokrąglone do ok. 1 km.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Scenka pokazuje na tapecie pogodę dla Twojej okolicy. Do Open-Meteo trafia tylko położenie zaokrąglone do ok. 1 km.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

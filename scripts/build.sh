@@ -61,7 +61,7 @@ fi
 # bibliotek (DYLD_INSERT_LIBRARIES) ani niepodpisanego kodu.
 codesign --force --sign - --options runtime --entitlements "$ROOT/Extension/ScenkaWallpaper.entitlements" "$APPEX"
 
-codesign --force --sign - --options runtime "$APP"
+codesign --force --sign - --options runtime --entitlements "$ROOT/Resources/Scenka.entitlements" "$APP"
 echo "Zbudowano: $APP"
 
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
