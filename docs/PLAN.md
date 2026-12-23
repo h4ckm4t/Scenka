@@ -94,7 +94,8 @@ Rodzaje (`kind`):
     wymaga kliknięcia; samo sprawdzenie tylko dla znanych serwisów wideo).
   - [x] Transmisje na żywo: `StreamRenderer` + `StreamResolver` (yt-dlp → manifest HLS),
     odświeżanie adresu co 4 h i po zerwaniu, powrót do „teraz” po pauzie, link kanału `/live`.
-    Sprawdzone do etapu sieci: odtwarzanie czeka na zgodę zapory (LuLu) dla Scenki.
+    Sprawdzone (2026-12-23, po zgodzie zapory LuLu dla Scenki): NASA ISS gra, jakość rośnie
+    adaptacyjnie 256×144 → 640×360 → 1280×720, migawka z wyjścia wideo działa.
   - [x] Menu pogrupowane według źródła (`SceneCategory`): animacje i filmy Apple na
     górze, własne filmy w podmenu „YouTube (N)”, „Na żywo (N)”, „Moje filmy (N)” z
     miniaturami.
