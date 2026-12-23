@@ -12,6 +12,8 @@ public enum Paths {
     public static var userScenes: URL { appSupport.appendingPathComponent("Scenes", isDirectory: true) }
     public static var cache: URL { appSupport.appendingPathComponent("Cache", isDirectory: true) }
     public static var snapshots: URL { cache.appendingPathComponent("Snapshots", isDirectory: true) }
+    /// Videos downloaded from wallpaper sites, until they are imported.
+    public static var downloads: URL { cache.appendingPathComponent("Downloads", isDirectory: true) }
     public static var configFile: URL { appSupport.appendingPathComponent("config.json") }
 
     /// Scenes bundled with the app (`Contents/Resources/Scenes`). During

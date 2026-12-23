@@ -17,6 +17,8 @@ public enum SceneCategory: String, CaseIterable, Sendable, Hashable {
     case online
     /// Shaders from Shadertoy (or pasted GLSL).
     case shaders
+    /// Videos downloaded from wallpaper sites (MoeWalls, MotionBGs).
+    case sites
 
     public var title: String {
         switch self {
@@ -27,6 +29,7 @@ public enum SceneCategory: String, CaseIterable, Sendable, Hashable {
         case .files: return "Moje filmy"
         case .online: return "Filmy z sieci"
         case .shaders: return "Shadery"
+        case .sites: return "Tapety ze stron"
         }
     }
 
@@ -40,6 +43,7 @@ public enum SceneCategory: String, CaseIterable, Sendable, Hashable {
         case .files: return "film"
         case .online: return "globe"
         case .shaders: return "wand.and.stars"
+        case .sites: return "photo.on.rectangle.angled"
         }
     }
 
@@ -47,7 +51,7 @@ public enum SceneCategory: String, CaseIterable, Sendable, Hashable {
     public var isUserContent: Bool {
         switch self {
         case .animations, .apple: return false
-        case .youtube, .live, .files, .online, .shaders: return true
+        case .youtube, .live, .files, .online, .shaders, .sites: return true
         }
     }
 }
@@ -65,6 +69,7 @@ extension ScenePackage {
             case "aerial": return .apple
             case "youtube": return .youtube
             case nil, "file", "bundled": return .files
+            case let type where WallpaperSite.site(id: type) != nil: return .sites
             default: return .online
             }
         }

@@ -55,6 +55,8 @@ public struct ImportOptions: Sendable {
     public var maxFPS: Double = 60
     /// Cut off black bars burnt into the video (letterbox/pillarbox).
     public var removeBars = true
+    /// Where a file came from (a wallpaper site's page), instead of "file".
+    public var source: SceneSource?
 
     public init() {}
 }
@@ -284,15 +286,17 @@ public final class VideoImporter: Sendable {
         let input = EncodeInput(path: file.path, headers: [:], start: start, length: end - start,
                                 width: probe.width, height: probe.height, fps: probe.fps)
         let name = file.deletingPathExtension().lastPathComponent
-        let sceneID = Self.sceneID(prefix: "file", base: name, range: nil)
+        // A wallpaper site's video is named after the site and the wallpaper.
+        let site = options.source.flatMap { $0.type == "file" ? nil : $0.type }
+        let sceneID = Self.sceneID(prefix: site ?? "file", base: site.flatMap { _ in options.source?.title } ?? name, range: nil)
         let folder = work.appendingPathComponent(sceneID)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try await encode(input, options: options, ffmpeg: ffmpeg, into: folder, progress: progress)
         progress(.finishing)
         let manifest = SceneManifest(
             schema: 1, id: sceneID, title: options.title ?? name, kind: .video,
-            entry: "video.mov", thumbnail: "thumb.jpg", tags: ["film"], fit: options.fit,
-            source: SceneSource(type: "file", url: file.path, title: name)
+            entry: "video.mov", thumbnail: "thumb.jpg", tags: site == nil ? ["film"] : ["film", "tapeta"], fit: options.fit,
+            source: options.source ?? SceneSource(type: "file", url: file.path, title: name)
         )
         try Self.write(manifest, to: folder)
         return try install(folder, id: sceneID)

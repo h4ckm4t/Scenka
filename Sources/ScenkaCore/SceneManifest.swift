@@ -120,6 +120,17 @@ public struct SceneSource: Codable, Sendable, Hashable {
     public var start: Double?
     public var end: Double?
     public var license: String?
+
+    public init(type: String, url: String? = nil, title: String? = nil, author: String? = nil,
+                start: Double? = nil, end: Double? = nil, license: String? = nil) {
+        self.type = type
+        self.url = url
+        self.title = title
+        self.author = author
+        self.start = start
+        self.end = end
+        self.license = license
+    }
 }
 
 /// For `stream` scenes.

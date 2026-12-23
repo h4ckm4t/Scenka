@@ -39,6 +39,8 @@
   Cały film może też grać prosto z sieci: rusza od razu, a w tle zapisuje się na dysku w 4K.
 - **Shadery ze Shadertoy:** link (przez oficjalne API, z Twoim darmowym kluczem) albo wklejony
   kod, z podglądem przed dodaniem. Bufory A–D, tekstury i kursor jako iMouse.
+- **Tapety ze stron:** MoeWalls i MotionBGs w oknie Scenki. Klikasz na stronie przycisk
+  pobierania, a film trafia do zwykłego okna dodawania (kadr, pętla).
 - **Transmisje na żywo:** YouTube Live i kamery internetowe grają bez pobierania, na przykład
   Ziemia z ISS.
 - **Ekran blokady i wygaszacz:** pozycja „Jak na pulpicie” w Ustawieniach systemowych pokazuje
@@ -218,6 +220,25 @@ Muzyka, wideo, kamera, cubemapy i tekstury 3D są czarne. Obraz startuje w 3/4 r
 i sam maleje (do 1/3), gdy shader nie nadąża z klatkami. Shadery nie trafiają jeszcze na
 ekran blokady (to przyjdzie z nagrywaniem scen WebGL).
 
+## Tapety ze stron
+
+Menu › „Tapety ze stron (MoeWalls, MotionBGs)…” (albo „Tapety ze stron…” w bibliotece)
+otwiera [MoeWalls](https://moewalls.com) i [MotionBGs](https://motionbgs.com) w oknie Scenki.
+Wybierasz tapetę i klikasz na jej stronie przycisk pobierania („Download Wallpaper”, „4K”).
+Scenka zapisuje film w pamięci podręcznej i otwiera okno „Dodaj tapetę”: kadr na ekranie
+21:9, płynna pętla, tytuł ze strony. Tapeta trafia do sekcji „Tapety ze stron” z linkiem
+do swojej strony, a pobrany plik znika po dodaniu (nieużyty po dobie). Link do MoeWalls lub
+MotionBGs wklejony w okno importu z YouTube też otwiera to okno.
+
+Scenka nie przeszukuje tych stron sama: widzi tylko to, co sam pobierzesz. Okno zostaje
+na tych dwóch stronach (przejście gdzie indziej, zwykle w reklamę, zatrzymuje z informacją
+i przyciskiem „Otwórz w przeglądarce”), nie otwiera wyskakujących okien innych stron
+i po zamknięciu nie pamięta ciasteczek ani historii, więc strona za każdym razem pyta
+o zgodę na ciasteczka. Pobiera tylko pliki wideo (mp4, mov, webm, mkv, m4v) do 3 GB.
+
+Większość tapet z tych stron to fan-art gier i anime bez podanej licencji: używaj ich
+prywatnie. Scenka zapisuje w scenie licencję „nieznana”.
+
 ## Transmisje na żywo
 
 Scena `kind: stream`, np. dodana z linku `https://www.youtube.com/@NASA/live`, gra strumień HLS
@@ -264,11 +285,12 @@ killall WallpaperAgent   # system sam go uruchomi, tapeta mignie
 open -g "scenka://set?id=matrix-webgl&preset=3d"
 open -g "scenka://set?id=matrix-metal&preset=red&display=<UUID>"
 open -g "scenka://set?shot=HK_B005_C011"   # dowolny film z katalogu Apple
-open "scenka://library?section=apple"      # biblioteka (apple, youtube, live, files, animations)
+open "scenka://library?section=apple"      # biblioteka (apple, youtube, live, files, shaders, sites…)
 open -g "scenka://pause"                   # też: resume, toggle, next, reload
 open -g "scenka://fps?value=30"
 open -g "scenka://effects?dim=0.4&blur=0.5"   # efekty sceny na pulpicie (0–1)
 open "scenka://shadertoy?url=https://www.shadertoy.com/view/…"   # okno shaderów z linkiem
+open "scenka://sites?url=https://motionbgs.com/…"   # okno stron z tapetami na tej stronie
 open -g "scenka://snapshot"                # migawki do …/Scenka/Cache/Snapshots
 ```
 
@@ -321,8 +343,9 @@ kurtyna.
 
 Scenka nie zbiera żadnych danych i nic nie wysyła o Tobie. Z siecią łączy się tylko po filmy Apple (serwery Apple),
 po filmy, miniatury, transmisje i filmy grane z sieci z YouTube (yt-dlp i sam proces
-Scenki), przy włączonej pogodzie po prognozę z Open-Meteo, a przy dodawaniu shadera do
-Shadertoy (z Twoim kluczem API). Strony WebGL grają
+Scenki), przy włączonej pogodzie po prognozę z Open-Meteo, przy dodawaniu shadera do
+Shadertoy (z Twoim kluczem API), a w oknie „Tapety ze stron” do MoeWalls i MotionBGs
+(jak zwykła przeglądarka, z ich reklamami). Strony WebGL grają
 offline. Zapora w stylu [LuLu](https://objective-see.org/products/lulu.html) musi przepuścić
 Scenkę oraz yt-dlp i ffmpeg.
 

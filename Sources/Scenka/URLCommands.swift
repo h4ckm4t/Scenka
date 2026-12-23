@@ -12,6 +12,7 @@ import ScenkaCore
 ///     open "scenka://library?section=apple"                     # the library window (apple, youtube, live…)
 ///     open "scenka://settings"                                  # the settings window
 ///     open "scenka://shadertoy?url=https://www.shadertoy.com/view/…"  # the shader window, prefilled
+///     open "scenka://sites?url=https://motionbgs.com/…"         # wallpaper sites, at that page
 ///     open -g "scenka://effects?dim=0.4&blur=0.5"               # dimming and blur of the scene on screen (0…1)
 ///
 /// Any web page can open such a link too, so it only does harmless things:
@@ -70,6 +71,19 @@ enum URLCommands {
                 } else {
                     ShadertoyWindowController.shared.logState()
                     ShadertoyWindowController.shared.writeSnapshot()
+                }
+            }
+        case "sites":   // only opens the window (MoeWalls or MotionBGs pages); downloading needs a click
+            let page = query["url"].flatMap(WallpaperSite.link)
+            MainActor.assumeIsolated { WallpaperSitesWindowController.shared.show(url: page) }
+        case "sites-test":   // test aid: state to the log and snapshots, or a click on the page
+            MainActor.assumeIsolated {
+                guard DebugCommands.enabled else { return }
+                if let selector = query["click"] {
+                    WallpaperSitesWindowController.shared.testClick(selector)
+                } else {
+                    WallpaperSitesWindowController.shared.logState()
+                    WallpaperSitesWindowController.shared.writeSnapshot()
                 }
             }
         case "settings":   // the settings window

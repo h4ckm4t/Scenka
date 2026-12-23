@@ -15,16 +15,17 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
     private var model: ImportModel?
     weak var engine: WallpaperEngine?
 
-    func show(link: String? = nil, start: Double? = nil, file: URL? = nil) {
+    /// `source`: the page a downloaded file came from (wallpaper sites).
+    func show(link: String? = nil, start: Double? = nil, file: URL? = nil, source: SceneSource? = nil) {
         if let window, let model {
             if model.phase != .importing {
                 if let file {
-                    model.prefill(file: file)
+                    model.prefill(file: file, source: source)
                 } else if let link {
                     model.prefill(link: link, start: start, probe: ImportModel.isKnownVideoSite(link))
                 }
             }
-            window.title = model.file == nil ? "Dodaj scenę z YouTube" : "Dodaj film z dysku"
+            window.title = model.windowTitle
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
             return
@@ -32,7 +33,7 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
         let model = ImportModel(engine: engine)
         model.onClose = { [weak self] in self?.window?.close() }
         if let file {
-            model.prefill(file: file)
+            model.prefill(file: file, source: source)
         } else if let link {
             model.prefill(link: link, start: start, probe: ImportModel.isKnownVideoSite(link))
         } else {
@@ -45,7 +46,7 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
         let hosting = NSHostingView(rootView: ImportView(model: model))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 600),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = file == nil ? "Dodaj scenę z YouTube" : "Dodaj film z dysku"
+        window.title = model.windowTitle
         window.contentView = hosting
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -67,6 +68,13 @@ final class ImportWindowController: NSObject, NSWindowDelegate {
         }
         guard let text = board.string(forType: .string), ImportModel.looksLikeLink(text) else { return nil }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Test aid: "Dodaj", as if clicked; the window's fields to the log.
+    func testStart() {
+        guard let model else { return }
+        Log.app.info("Import test: „\(model.title, privacy: .public)” · \(model.windowTitle, privacy: .public) · faza \(String(describing: model.phase), privacy: .public)")
+        model.startImport()
     }
 
     /// Test aid: the window's content as a PNG in the snapshots folder.
@@ -165,10 +173,22 @@ final class ImportModel: ObservableObject {
         if probe { self.probe() }
     }
 
+    /// The page a downloaded file came from; it becomes the scene's source.
+    private var sourcePage: SceneSource?
+
+    /// The wallpaper site a downloaded file came from.
+    var site: WallpaperSite? { file == nil ? nil : WallpaperSite.site(id: sourcePage?.type) }
+
+    var windowTitle: String {
+        if file == nil { return "Dodaj scenę z YouTube" }
+        return site == nil ? "Dodaj film z dysku" : "Dodaj tapetę"
+    }
+
     /// A video file: read its length and size, show it like a checked link.
-    func prefill(file: URL) {
+    func prefill(file: URL, source: SceneSource? = nil) {
         task?.cancel()
         self.file = file
+        sourcePage = source
         link = ""
         requestedStart = nil
         phase = .probing
@@ -192,6 +212,7 @@ final class ImportModel: ObservableObject {
     func useLinkInstead() {
         task?.cancel()
         file = nil
+        sourcePage = nil
         info = nil
         thumbnail = nil
         phase = .idle
@@ -279,6 +300,13 @@ final class ImportModel: ObservableObject {
     func probe() {
         file = nil
         let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        // MoeWalls and MotionBGs hand out files only through their download buttons.
+        if let page = WallpaperSite.link(link), let site = WallpaperSite.site(for: page) {
+            WallpaperSitesWindowController.shared.show(url: page)
+            phase = .idle
+            message = "Link do \(site.name) otworzyłem w oknie „Tapety ze stron”: kliknij tam przycisk pobierania."
+            return
+        }
         guard Self.looksLikeLink(link) else {
             message = "To nie wygląda na link (https://…)."
             phase = .failed
@@ -305,7 +333,7 @@ final class ImportModel: ObservableObject {
     private func apply(_ info: RemoteVideoInfo) {
         Log.app.info("Import: \(info.title, privacy: .private) · \(info.duration.map(TimeCode.format) ?? "na żywo", privacy: .public)")
         self.info = info
-        title = info.title
+        title = sourcePage?.title ?? info.title
         stage = nil
         phase = .ready
         if let duration = info.duration, !info.isLive {
@@ -364,6 +392,7 @@ final class ImportModel: ObservableObject {
         options.removeBars = removeBars
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         options.title = name.isEmpty ? nil : name
+        if file != nil { options.source = sourcePage }
         phase = .importing
         message = nil
         stage = info.isLive || whole ? .finishing : .downloading(nil)
@@ -405,6 +434,12 @@ final class ImportModel: ObservableObject {
     private func finished(_ folder: URL) {
         phase = .done
         stage = nil
+        // A video downloaded from a wallpaper site is now in the scene: its download folder can go.
+        let downloads = Paths.downloads.standardizedFileURL.path
+        if let folder = file?.standardizedFileURL.deletingLastPathComponent(),
+           folder.deletingLastPathComponent().path == downloads {
+            try? FileManager.default.removeItem(at: folder)
+        }
         let id = folder.lastPathComponent
         Log.app.info("Import gotowy: \(id, privacy: .public)")
         engine?.reloadLibrary()
@@ -440,15 +475,20 @@ struct ImportView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let file = model.file {
                 HStack(spacing: 8) {
-                    Image(systemName: "film").foregroundStyle(.secondary)
+                    Image(systemName: model.site == nil ? "film" : "photo.on.rectangle.angled").foregroundStyle(.secondary)
                     Text(file.lastPathComponent)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    if let site = model.site {
+                        Text("z \(site.name)").foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    Button("Inny plik…") { model.chooseFile() }
-                        .disabled(model.phase == .importing)
-                    Button("Link zamiast pliku") { model.useLinkInstead() }
-                        .disabled(model.phase == .importing)
+                    if model.site == nil {
+                        Button("Inny plik…") { model.chooseFile() }
+                            .disabled(model.phase == .importing)
+                        Button("Link zamiast pliku") { model.useLinkInstead() }
+                            .disabled(model.phase == .importing)
+                    }
                 }
             } else {
                 HStack {

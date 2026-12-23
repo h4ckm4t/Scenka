@@ -10,6 +10,7 @@ import ScenkaCore
 ///     open -g "scenka://debug?do=menu&name=menu"                 # opens the menu, shoots, closes it
 ///     open -g "scenka://debug?do=frame&window=library&x=80&y=120&w=1140&h=760"
 ///     open -g "scenka://debug?do=import-file&path=/path/to/film.mov"
+///     open -g "scenka://debug?do=import-start"                   # "Dodaj" in the import window
 ///     defaults delete local.scenka.app debugCommands
 ///
 /// Pictures go to Cache/Snapshots and hold only Scenka's own windows, so other
@@ -52,6 +53,8 @@ enum DebugCommands {
         case "import-file":
             guard let path = query["path"] else { return }
             ImportWindowController.shared.show(file: URL(fileURLWithPath: path))
+        case "import-start":
+            ImportWindowController.shared.testStart()
         default:
             Log.app.error("Nieznane polecenie debug: \(query["do"] ?? "", privacy: .public)")
         }
@@ -60,9 +63,10 @@ enum DebugCommands {
     private static func window(_ id: String) -> NSWindow? {
         switch id {
         case "library": return NSApp.windows.first { $0.title == "Biblioteka Scenki" && $0.isVisible }
-        case "import": return NSApp.windows.first { $0.title.hasPrefix("Dodaj") && $0.isVisible }
+        case "import": return NSApp.windows.first { $0.title.hasPrefix("Dodaj") && !$0.title.contains("Shadertoy") && $0.isVisible }
         case "settings": return NSApp.windows.first { $0.title == "Ustawienia Scenki" && $0.isVisible }
         case "shadertoy": return NSApp.windows.first { $0.title == "Dodaj shader ze Shadertoy" && $0.isVisible }
+        case "sites": return NSApp.windows.first { $0.title == "Tapety ze stron" && $0.isVisible }
         case "desktop": return NSApp.windows.first { $0 is DesktopWindow }
         default: return nil
         }

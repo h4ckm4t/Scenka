@@ -181,6 +181,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(ActionItem("Dodaj shader ze Shadertoy…") {
             MainActor.assumeIsolated { ShadertoyWindowController.shared.show() }
         })
+        menu.addItem(ActionItem("Tapety ze stron (MoeWalls, MotionBGs)…") {
+            MainActor.assumeIsolated { WallpaperSitesWindowController.shared.show() }
+        })
         menu.addItem(ActionItem("Otwórz folder scen…") {
             NSWorkspace.shared.open(Paths.userScenes)
         })

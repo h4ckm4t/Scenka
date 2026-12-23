@@ -226,6 +226,19 @@ Rodzaje (`kind`):
     z buforem (ślad przez sprzężenie zwrotne), tekstura z powtarzaniem i mipmapą.
     - [ ] Sprawdzić z prawdziwym kluczem API użytkownika.
     - [ ] Shadery na ekranie blokady (razem z nagrywaniem scen WebGL).
+  - [x] Strony z tapetami (2026-12-23): MoeWalls i MotionBGs we wbudowanej przeglądarce
+    (okno „Tapety ze stron”), bez przeszukiwania stron przez Scenkę. MoeWalls szyfruje
+    adres pliku w `data-url` i pobiera go skryptem (`go.moewalls.com/download.php?video=`),
+    więc pobieranie idzie tylko przez kliknięcie na stronie. MotionBGs: `/dl/4k/<id>/`
+    z `Content-Disposition: attachment`. Oba otwierają pobieranie w nowej karcie, a Scenka
+    ładuje takie karty (tylko z tych dwóch domen) w swoim oknie, gdzie zamieniają się
+    w `WKDownload`. Przejście głównej ramki na obcą stronę zatrzymuje się przy odpowiedzi
+    (przekierowania do serwera plików przechodzą), z przyciskiem „Otwórz w przeglądarce”.
+    `WKWebsiteDataStore.nonPersistent()`, bez mostka JS. Pobiera tylko wideo (mp4, m4v,
+    mov, webm, mkv) do 3 GB, do `Cache/Downloads/<UUID>/`, potem zwykły import pliku
+    (`ImportOptions.source`): scena `motionbgs-<tytuł>`, kategoria „Tapety ze stron”,
+    licencja „nieznana”. Sprawdzone: oba pobierania, import, zatrzymanie linku do WhatsApp.
+    - [ ] Wallpaper Engine (Steam Workshop) pominięty: wymaga konta Steam i steamcmd.
 
 ## Przegląd bezpieczeństwa i prywatności (2026-12-23)
 
