@@ -73,7 +73,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             }
         }
         walk(menu, 0)
-        Log.app.info("Menu:\n\(lines.joined(separator: "\n"), privacy: .public)")
+        let text = lines.joined(separator: "\n")
+        try? text.write(to: Paths.snapshots.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
+        Log.app.info("Menu (\(lines.count, privacy: .public) pozycji): \(Paths.snapshots.path, privacy: .public)/menu.txt")
     }
 
     private func updateIcon() {
@@ -148,6 +150,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(energyItem())
+        menu.addItem(lockScreenItem())
 
         menu.addItem(.separator())
         menu.addItem(ActionItem("Biblioteka…", key: "l") {
@@ -342,6 +345,52 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if alert.runModal() == .alertFirstButtonReturn {
             engine.deleteUserScene(pkg.id)
         }
+    }
+
+    /// The lock screen and the screen saver: the wallpaper extension plays video
+    /// files, so an animation is recorded into a loop first.
+    private func lockScreenItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Ekran blokady i wygaszacz", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        let selection = engine.config.defaultSelection
+        var status = ""
+        if let pkg = engine.library.scene(id: selection.sceneID) {
+            let title = engine.title(of: selection)
+            if SceneBaker.canRecord(pkg) {
+                let job = SceneBaker.Job(sceneID: pkg.id, presetID: selection.presetID ?? pkg.defaultPresetID ?? "default")
+                switch MainActor.assumeIsolated({ SceneBaker.shared.state(job) }) {
+                case .ready: status = "✓ \(title): gotowe"
+                case .recording(let f): status = "\(title): nagrywam \(Int(f * 100))%"
+                case .queued: status = "\(title): czeka na nagranie"
+                case .none: status = engine.config.recordForLockScreen ? "\(title): nagra się za chwilę" : "\(title): nienagrana"
+                }
+            } else if pkg.manifest.kind == .web {
+                status = "\(title): strona WebGL, zostaje poprzednia scena"
+            } else if pkg.manifest.kind == .stream {
+                status = "\(title): transmisja, zostaje poprzednia scena"
+            } else {
+                status = "✓ \(title)"
+            }
+        }
+        let header = NSMenuItem(title: status, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        submenu.addItem(header)
+        let hint = NSMenuItem(title: "W Ustawieniach wybierz „Jak na pulpicie” (sekcja Scenka)", action: nil, keyEquivalent: "")
+        hint.isEnabled = false
+        submenu.addItem(hint)
+        submenu.addItem(.separator())
+        submenu.addItem(ActionItem("Nagrywaj animację z pulpitu (ok. 50 MB na preset)", checked: engine.config.recordForLockScreen) { [weak self] in
+            guard let self else { return }
+            self.engine.setRecordForLockScreen(!self.engine.config.recordForLockScreen)
+        })
+        submenu.addItem(ActionItem("Otwórz Ustawienia › Tapeta…") {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") {
+                NSWorkspace.shared.open(url)
+            }
+        })
+        item.submenu = submenu
+        return item
     }
 
     private func energyItem() -> NSMenuItem {

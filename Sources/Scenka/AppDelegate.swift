@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ImportWindowController.shared.engine = engine
             LibraryWindowController.shared.engine = engine
             SceneThumbnails.shared.library = engine.library
+            SceneBaker.shared.library = engine.library
         }
         engine.start()
         Log.app.info("Scenka uruchomiona, scen: \(engine.library.scenes.count, privacy: .public)")

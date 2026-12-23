@@ -84,6 +84,8 @@ struct LibraryItem: Identifiable, Hashable {
     let link: String?
     var download: Download = .notNeeded
     var isCurrent = false
+    /// Animations: the video loop for the lock screen.
+    var recording: SceneBaker.State?
 }
 
 struct LibraryGroup: Identifiable, Hashable {
@@ -123,7 +125,7 @@ final class LibraryModel: ObservableObject {
         self.engine = engine
         SceneThumbnails.shared.library = engine.library
         let center = NotificationCenter.default
-        for name in [WallpaperEngine.stateDidChange, AerialStore.changed] {
+        for name in [WallpaperEngine.stateDidChange, AerialStore.changed, SceneBaker.changed] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.rebuild() }
             })
@@ -187,10 +189,22 @@ final class LibraryModel: ObservableObject {
             let presets: [ScenePreset?] = pkg.presets.isEmpty ? [nil] : pkg.presets
             let items = presets.map { preset -> LibraryItem in
                 let presetID = preset?.id ?? pkg.defaultPresetID
+                var recording: SceneBaker.State?
+                var subtitle = "\(pkg.title) · \(kind)"
+                if SceneBaker.canRecord(pkg) {
+                    let state = SceneBaker.shared.state(SceneBaker.Job(sceneID: pkg.id, presetID: presetID ?? "default"))
+                    recording = state
+                    switch state {
+                    case .ready: subtitle += " · na ekranie blokady"
+                    case .recording(let f): subtitle += " · nagrywam \(Int(f * 100))%"
+                    case .queued: subtitle += " · czeka na nagranie"
+                    case .none: break
+                    }
+                }
                 return LibraryItem(id: "preset:\(pkg.id)/\(presetID ?? "")", sceneID: pkg.id, presetID: presetID, shot: nil,
-                                   title: preset?.title ?? pkg.title, subtitle: "\(pkg.title) · \(kind)", category: .animations,
+                                   title: preset?.title ?? pkg.title, subtitle: subtitle, category: .animations,
                                    thumbnail: .render(sceneID: pkg.id, presetID: presetID), isUserScene: !pkg.isBundled,
-                                   isVideo: false, link: nil)
+                                   isVideo: false, link: nil, recording: recording)
             }
             counts[.animations, default: 0] += items.count
             byCategory[.animations, default: []].append(LibraryGroup(id: "scene:\(pkg.id)", title: pkg.title, items: items))
@@ -336,6 +350,10 @@ final class LibraryModel: ObservableObject {
     }
 
     func fitMode(of item: LibraryItem) -> FitMode { engine.fit(for: item.sceneID).mode }
+
+    func record(_ item: LibraryItem) {
+        SceneBaker.shared.record(SceneBaker.Job(sceneID: item.sceneID, presetID: item.presetID ?? "default"))
+    }
 
     func download(_ shot: String) {
         AerialStore.shared.fetch(shot, fallbackURL: nil) { _ in }
@@ -634,6 +652,14 @@ struct LibraryView: View {
         HStack(spacing: 4) {
             if item.isCurrent { badge("Na pulpicie", color: .accentColor) }
             if item.category == .live { badge("● Na żywo", color: .red) }
+            if item.recording == .ready {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(5)
+                    .background(Circle().fill(Color.black.opacity(0.55)))
+                    .help("Nagrana: działa też na ekranie blokady i jako wygaszacz")
+            }
             if item.download == .remote {
                 Image(systemName: "icloud.and.arrow.down")
                     .font(.system(size: 11, weight: .semibold))
@@ -656,7 +682,12 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func progress(_ item: LibraryItem) -> some View {
-        if case .downloading(let fraction) = item.download {
+        if case .recording(let fraction) = item.recording {
+            ProgressView(value: fraction)
+                .progressViewStyle(.linear)
+                .padding(8)
+                .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+        } else if case .downloading(let fraction) = item.download {
             ProgressView(value: fraction)
                 .progressViewStyle(.linear)
                 .padding(8)
@@ -671,6 +702,15 @@ struct LibraryView: View {
             Button("Na wszystkich monitorach") { model.activate(item, display: nil) }
             ForEach(model.displays, id: \.uuid) { display in
                 Button("Tylko na: \(display.name)") { model.activate(item, display: display.uuid) }
+            }
+        }
+        if let recording = item.recording {
+            Divider()
+            switch recording {
+            case .none: Button("Nagraj na ekran blokady i wygaszacz") { model.record(item) }
+            case .queued: Button("Czeka na nagranie…") {}.disabled(true)
+            case .recording(let f): Button("Nagrywam… \(Int(f * 100))%") {}.disabled(true)
+            case .ready: Button("✓ Nagrana na ekran blokady") {}.disabled(true)
             }
         }
         if item.isVideo {

@@ -10,6 +10,8 @@ final class WallpaperEngine {
     private var displays: [String: DisplayController] = [:]
     private var screenToken: NSObjectProtocol?
     private var aerialToken: NSObjectProtocol?
+    private var recordToken: NSObjectProtocol?
+    private var pendingRecording: DispatchWorkItem?
 
     /// Called whenever something the menu shows changes.
     var onStateChange: (() -> Void)?
@@ -45,6 +47,13 @@ final class WallpaperEngine {
             self?.updateSystemWallpapers()
             self?.changed()
         }
+        recordToken = NotificationCenter.default.addObserver(
+            forName: SceneBaker.changed, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.updateSystemWallpapers()
+            self?.changed()
+        }
+        scheduleRecording()
 
         power.onChange = { [weak self] in self?.updatePlayback() }
         power.start()
@@ -68,7 +77,54 @@ final class WallpaperEngine {
 
     /// Video scenes for System Settings › Wallpaper (lock screen, screen saver).
     func updateSystemWallpapers() {
-        SystemWallpaper.updateIndex(library: library, fitOverrides: config.fitOverrides)
+        SystemWallpaper.updateIndex(library: library, fitOverrides: config.fitOverrides, current: systemCurrent())
+    }
+
+    /// What "Jak na pulpicie" in System Settings plays: the desktop's scene as a
+    /// video file (Metal scenes once recorded). Nil when there is none yet.
+    private func systemCurrent() -> SystemWallpaper.Current? {
+        let selection = config.defaultSelection
+        guard let pkg = library.scene(id: selection.sceneID) else { return nil }
+        let title = title(of: selection)
+        let fit = fit(for: pkg.id)
+        let fm = FileManager.default
+        switch pkg.category {
+        case .apple:
+            guard let shot = aerialShot(of: selection), let file = AerialStore.shared.localFile(shot) else { return nil }
+            let still = AerialStore.shared.poster(shot) ?? AerialStore.shared.thumbnail(shot)
+            return SystemWallpaper.Current(title: title, video: file, still: still, fit: fit)
+        case .animations:
+            let job = SceneBaker.Job(sceneID: pkg.id, presetID: selection.presetID ?? pkg.defaultPresetID ?? "default")
+            guard let loop = MainActor.assumeIsolated({ SceneBaker.shared.loop(job) }) else { return nil }
+            return SystemWallpaper.Current(title: title, video: loop.video, still: loop.still, fit: SceneFit())
+        default:
+            guard pkg.manifest.kind == .video, !pkg.isBundled, let video = pkg.entryURL, fm.fileExists(atPath: video.path) else { return nil }
+            let still = pkg.manifest.thumbnail.map { pkg.url(for: $0) }.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
+            return SystemWallpaper.Current(title: title, video: video, still: still, fit: fit)
+        }
+    }
+
+    /// Records the desktop's Metal scene for the lock screen, after it has
+    /// stayed on for a moment (flicking through presets records nothing).
+    private func scheduleRecording() {
+        pendingRecording?.cancel()
+        guard config.recordForLockScreen else { return }
+        let selection = config.defaultSelection
+        guard let pkg = library.scene(id: selection.sceneID), SceneBaker.canRecord(pkg) else { return }
+        let job = SceneBaker.Job(sceneID: pkg.id, presetID: selection.presetID ?? pkg.defaultPresetID ?? "default")
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.config.defaultSelection.sceneID == job.sceneID else { return }
+            MainActor.assumeIsolated { SceneBaker.shared.record(job) }
+        }
+        pendingRecording = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
+    }
+
+    func setRecordForLockScreen(_ on: Bool) {
+        config.recordForLockScreen = on
+        config.save()
+        scheduleRecording()
+        changed()
     }
 
     // MARK: - Displays
@@ -134,6 +190,8 @@ final class WallpaperEngine {
         }
         config.save()
         applyAll(force: false)
+        updateSystemWallpapers()
+        scheduleRecording()
         changed()
     }
 

@@ -52,6 +52,9 @@ public struct AppConfig: Codable, Sendable {
     public var energy = EnergySettings()
     /// Frame rate for scenes drawn in code (30 or 60).
     public var smoothFPS = 60
+    /// Record the animation on the desktop (Metal) into a video loop, so the
+    /// lock screen and the screen saver can show it too.
+    public var recordForLockScreen = true
 
     public init() {}
 
@@ -64,6 +67,7 @@ public struct AppConfig: Codable, Sendable {
         energy = try c.decodeIfPresent(EnergySettings.self, forKey: .energy) ?? d.energy
         smoothFPS = try c.decodeIfPresent(Int.self, forKey: .smoothFPS) ?? d.smoothFPS
         fitOverrides = (try? c.decodeIfPresent([String: SceneFit].self, forKey: .fitOverrides)) ?? d.fitOverrides
+        recordForLockScreen = try c.decodeIfPresent(Bool.self, forKey: .recordForLockScreen) ?? d.recordForLockScreen
     }
 
     public static func load() -> AppConfig {

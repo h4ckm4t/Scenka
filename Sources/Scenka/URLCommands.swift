@@ -49,7 +49,7 @@ enum URLCommands {
         case "library":
             let section = query["section"].flatMap(SceneCategory.init(rawValue:)).map { LibraryModel.Section.category($0) }
             MainActor.assumeIsolated { LibraryWindowController.shared.show(section: section) }
-        case "dump-menu":
+        case "dump-menu":   // test aid: the menu as text in Cache/Snapshots/menu.txt
             StatusMenuController.current?.dumpToLog()
         case "snapshot-library":
             MainActor.assumeIsolated { LibraryWindowController.shared.writeSnapshot() }

@@ -107,11 +107,21 @@ nowa pod innym adresem.
 ## Ekran blokady i wygaszacz
 
 W paczce jest rozszerzenie tapet systemowych (`ScenkaWallpaper.appex`, katalog `Extension/`).
-Sceny wideo, które mają plik na dysku (własne importy i pobrane filmy Apple), pojawiają się
-w **Ustawienia systemowe › Tapeta** w sekcji „Scenka”:
+W **Ustawienia systemowe › Tapeta** jest sekcja „Scenka”:
 
-1. Wybierz tam tapetę Scenki, na przykład zorzę z filmów Apple albo własny import.
-2. Włącz „Pokaż jako wygaszacz ekranu”, żeby ten sam film był wygaszaczem.
+1. Wybierz **„Jak na pulpicie”**: ekran blokady i wygaszacz pokazują wtedy to samo, co
+   Scenka na pulpicie, i zmieniają się razem z nią. Możesz też wybrać konkretną pozycję:
+   własny import, pobrany film Apple albo nagraną animację.
+2. Włącz „Pokaż jako wygaszacz ekranu”, żeby ten sam obraz był wygaszaczem.
+
+Rozszerzenie gra tylko pliki wideo, więc animacje Metal (Matrix, Soft Motion) Scenka nagrywa
+do pętli: 30 s w natywnej rozdzielczości ekranu (na Dellu 5120×2160), 30 kl./s, HEVC,
+z płynnym przejściem końca w początek. Robi to sama ok. 10 s po wybraniu animacji na
+pulpicie, bez okna i bez wpływu na tapetę. Matrix nagrywa się w ok. 11 s i zajmuje ok.
+55 MB, a w `Baked/` zostaje 8 ostatnich nagrań. Nagrywanie wyłączysz w menu
+„Ekran blokady i wygaszacz”. Konkretny preset nagrasz też z biblioteki (prawy przycisk
+na karcie, kłódka oznacza nagraną). Strony WebGL i transmisje na żywo nie mają jeszcze
+nagrania: przy nich „Jak na pulpicie” zostaje przy poprzedniej scenie.
 
 Pulpit dalej rysuje aplikacja (może tam być inna scena, np. Matrix). Kiedy okno Scenki
 zakrywa pulpit, rozszerzenie wstrzymuje swoją kopię filmu i gra tylko na ekranie blokady

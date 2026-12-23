@@ -3,8 +3,8 @@ import Foundation
 import ImageIO
 
 /// A wallpaper the Scenka app offers to the system (an entry of `wallpapers.json`).
-struct WallpaperItem: Codable {
-    struct Fit: Codable {
+struct WallpaperItem: Codable, Equatable {
+    struct Fit: Codable, Equatable {
         var mode = "fill"
         var anchorX = 0.5
         var anchorY = 0.5
@@ -80,6 +80,9 @@ final class WallpaperLibrary: @unchecked Sendable {
             self?.reload()
             extLog("Lista tapet zmieniona: \(self?.items.count ?? 0)")
             SettingsPush.push()
+            // "Jak na pulpicie" follows the app: a surface showing an item that
+            // now has another video, fit or still shows it again.
+            Surfaces.refreshAll()
         }
     }
 

@@ -160,17 +160,22 @@ final class SceneThumbnails {
     // MARK: - Files and keys
 
     private func renderedFile(_ pkg: ScenePackage, presetID: String?) -> URL {
+        let preset = presetID ?? pkg.defaultPresetID ?? "default"
+        return Self.folder.appendingPathComponent("render-\(pkg.id)-\(preset)-\(Self.stableHash(Self.fingerprint(pkg))).jpg")
+    }
+
+    /// What a picture or recording of the scene depends on: its manifest and the
+    /// contents of its entry file (not the date: installing a new copy of the
+    /// app re-dates every bundled file without changing the scene).
+    nonisolated static func fingerprint(_ pkg: ScenePackage) -> String {
         var fingerprint = "v1|"
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let data = try? encoder.encode(pkg.manifest), let text = String(data: data, encoding: .utf8) { fingerprint += text }
-        // The entry's contents, not its date: installing a new copy of the app
-        // re-dates every bundled file without changing the scene.
         if let entry = pkg.entryURL, let data = try? Data(contentsOf: entry, options: .mappedIfSafe), data.count < 4_000_000 {
-            fingerprint += "|" + Self.stableHash(data)
+            fingerprint += "|" + stableHash(data)
         }
-        let preset = presetID ?? pkg.defaultPresetID ?? "default"
-        return Self.folder.appendingPathComponent("render-\(pkg.id)-\(preset)-\(Self.stableHash(fingerprint)).jpg")
+        return fingerprint
     }
 
     private func cacheKey(_ source: Source) -> String {

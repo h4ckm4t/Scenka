@@ -9,6 +9,10 @@ enum Surfaces {
     static func applyPlaybackToAll() {
         queue.async { for surface in byID.values { surface.applyPlayback() } }
     }
+
+    static func refreshAll() {
+        queue.async { for surface in byID.values { surface.refreshIfChanged() } }
+    }
 }
 
 /// One surface: our layers in a remote CAContext that WallpaperAgent shows on
@@ -83,6 +87,13 @@ final class Surface {
         }
         layout()
         video.load(url: item?.videoURL, still: still)
+    }
+
+    /// After the list changed: same id, new contents (e.g. "Jak na pulpicie").
+    func refreshIfChanged() {
+        guard let itemID, let fresh = WallpaperLibrary.shared.items.first(where: { $0.id == itemID }), fresh != item else { return }
+        show(fresh)
+        applyPlayback()
     }
 
     func resize(_ newSize: CGSize, scale newScale: CGFloat) {

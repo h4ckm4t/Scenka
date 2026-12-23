@@ -20,6 +20,19 @@ enum SystemWallpaper {
         var items: [Item]
     }
 
+    /// The desktop's scene as a video file, for the "Jak na pulpicie" wallpaper.
+    struct Current {
+        let title: String
+        let video: URL
+        let still: URL?
+        let fit: SceneFit
+    }
+
+    static let currentID = "current"
+    /// The last "Jak na pulpicie" item: kept while the new scene has no video yet
+    /// (a Metal scene still recording, a web page, a live stream).
+    private static var lastCurrent: Item?
+
     private struct Item: Codable, Equatable {
         var id: String
         var title: String
@@ -42,9 +55,19 @@ enum SystemWallpaper {
 
     /// Writes the list of video scenes that have their file on disk, and tells
     /// the extension when it changed.
-    static func updateIndex(library: SceneLibrary, fitOverrides: [String: SceneFit]) {
+    static func updateIndex(library: SceneLibrary, fitOverrides: [String: SceneFit], current: Current?) {
         let fm = FileManager.default
         var items: [Item] = []
+        if lastCurrent == nil, let data = try? Data(contentsOf: indexFile),
+           let old = try? JSONDecoder().decode(Index.self, from: data) {
+            lastCurrent = old.items.first { $0.id == currentID && fm.fileExists(atPath: $0.video) }
+        }
+        if let current {
+            lastCurrent = Item(id: currentID, title: "Jak na pulpicie: \(current.title)", video: current.video.path,
+                               thumbnail: current.still?.path, fit: Fit(current.fit))
+        }
+        if let lastCurrent, fm.fileExists(atPath: lastCurrent.video) { items.append(lastCurrent) }
+
         for pkg in library.scenes where pkg.manifest.kind == .video {
             let fit = Fit(fitOverrides[pkg.id] ?? pkg.manifest.fit ?? SceneFit())
             if pkg.manifest.source?.type == "aerial" {
@@ -71,6 +94,18 @@ enum SystemWallpaper {
             guard !pkg.isBundled, let video = pkg.entryURL, fm.fileExists(atPath: video.path) else { continue }
             let thumbnail = pkg.manifest.thumbnail.map { pkg.url(for: $0) }.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
             items.append(Item(id: pkg.id, title: pkg.title, video: video.path, thumbnail: thumbnail?.path, fit: fit))
+        }
+
+        // Animations recorded into loops (Matrix, Soft Motion…).
+        for pkg in library.scenes where SceneBaker.canRecord(pkg) {
+            let presets: [ScenePreset?] = pkg.presets.isEmpty ? [nil] : pkg.presets
+            for preset in presets {
+                let job = SceneBaker.Job(sceneID: pkg.id, presetID: preset?.id ?? pkg.defaultPresetID ?? "default")
+                guard let loop = MainActor.assumeIsolated({ SceneBaker.shared.loop(job) }) else { continue }
+                let title = preset.map { "\(pkg.title) · \($0.title)" } ?? pkg.title
+                items.append(Item(id: "baked/\(job.sceneID)/\(job.presetID)", title: title, video: loop.video.path,
+                                  thumbnail: loop.still?.path, fit: Fit(SceneFit())))
+            }
         }
 
         let encoder = JSONEncoder()

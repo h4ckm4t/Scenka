@@ -130,7 +130,18 @@ Rodzaje (`kind`):
   - Gdy okno Scenki zakrywa pulpit (stan powiadomienia = pid aplikacji), rozszerzenie
     wstrzymuje kopię na pulpicie, a gra na ekranie blokady i w wygaszaczu.
   - [ ] Sprawdzić na żywo wybór w Ustawieniach, ekran blokady i wygaszacz.
-  - [ ] Matrix i inne sceny Metal/web „wypalone” do pętli wideo.
+  - [x] Sceny Metal nagrywane do pętli (`SceneBaker`): klatki renderowane poza ekranem
+    w dowolnej chwili czasu sceny (od 60 s, za ewentualnym wstępem) prosto do
+    `CVPixelBuffer` z puli `AVAssetWriter`, HEVC sprzętowo, 30 s i 30 kl./s w natywnej
+    rozdzielczości ekranu (5120×2160, ok. 14,9 Mb/s, 55 MB, 11 s pracy). Ostatnie 2 s
+    przenikają w pierwsze (przebieg Metal `CrossfadePass`); szew ma PSNR 32,2 dB, tyle
+    samo co sąsiednie klatki.
+  - [x] Pozycja „Jak na pulpicie” w Ustawieniach: aplikacja podmienia w niej film na scenę
+    z pulpitu (import, film Apple, nagrana animacja), a rozszerzenie po powiadomieniu
+    przeładowuje otwarte powierzchnie z tą pozycją. Nagrane presety są też osobnymi
+    pozycjami (`baked/<scena>/<preset>`).
+  - [ ] Strony WebGL do pętli: czas wirtualny w stronie (podmiana `performance.now` i
+    znaczników `requestAnimationFrame`) i zrzut płótna klatka po klatce.
 - [ ] **Faza 5, dodatki:** efekty (przyciemnienie, rozmycie, tint, winieta, nasycenie),
   nakładki (zegar, data, pogoda z Open-Meteo, „teraz odtwarzane”, nazwy miejsc w Aerials),
   sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.
