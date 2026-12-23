@@ -198,8 +198,8 @@ Rodzaje (`kind`):
       rozmywają własne warstwy odtwarzacza (`SceneRenderer.setBlur`), tak jak rozmyte
       boki w trybie „cały kadr + rozmyte tło”, które działają.
     - WebGL: filtr CSS `blur()` na elemencie `html` (WebKit rysuje w swoim procesie).
-    - [ ] Sprawdzić na ekranie rozmycie filmu, transmisji i sceny WebGL (zrzut okna
-      wymaga zgody na nagrywanie ekranu, która przepada przy każdej przebudowie).
+    - [x] Potwierdzone na żywo przez użytkownika (2026-12-23): rozmycie i przyciemnienie
+      działają.
   - [ ] Tint, winieta, nasycenie (na później).
   - [ ] Sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.
 
