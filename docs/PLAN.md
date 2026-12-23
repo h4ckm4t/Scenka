@@ -1,6 +1,6 @@
 # Scenka – animowane tapety dla macOS
 
-Nazwa robocza. Natywna aplikacja w Swift (AppKit + SwiftUI + Metal + AVFoundation + WebKit),
+Natywna aplikacja w Swift (AppKit + SwiftUI + Metal + AVFoundation + WebKit),
 budowana bez Xcode (SwiftPM + skrypt składający `.app`).
 
 ## Decyzje (2026-12-23)
@@ -71,7 +71,8 @@ Rodzaje (`kind`):
   zestawy glifów), Matrix WebGL (classic, 3D, Resurrections, Operator, Megacity…), pasek
   menu (scena, preset, monitor, pauza, energia), oszczędzanie energii, link `scenka://`,
   migawki do testów.
-  - Pomiary na M3 Max i Dellu 5K2K: Metal 7–11% jednego rdzenia, WebGL 20–30%, pauza < 1%.
+  - Pomiary na Apple M3 Max z monitorem 5120×2160: Metal 7–11% jednego rdzenia, WebGL 20–30%,
+    pauza < 1%.
   - WebKit sam uznaje okno pod ikonami za zasłonięte (np. przy kurtynie pulpitu zdalnego)
     i przestaje rysować. Dlatego jego wykrywanie zasłonięcia jest wyłączone i o pauzie
     decyduje tylko silnik.
@@ -102,6 +103,11 @@ Rodzaje (`kind`):
   - [x] Okno biblioteki (⌘L, SwiftUI): karty z podglądem, źródła z licznikami,
     wyszukiwanie, wybór monitora, menu kontekstowe (dopasowanie, pobieranie, Finder,
     usuwanie), plik upuszczony na okno otwiera import z dysku (te same podglądy 21:9).
+  - [ ] Cały film z sieci w pętli, bez przycinania (decyzja 2026-12-23: strumień + cache).
+    Scena gra od razu z sieci (AVPlayer, format do rozdzielczości ekranu, który AVFoundation
+    odtwarza: AV1 albo H.264 w MP4, HLS), a yt-dlp w tle zapisuje ten sam film w
+    `Cache/Streams`. Kolejne pętle, praca offline i ekran blokady grają z pliku. Limit cache
+    (np. 20 GB), najstarsze filmy znikają same.
   - [x] Podglądy scen rysowanych w kodzie (`SceneThumbnails`): Metal renderuje dowolną
     chwilę poza ekranem (5–20 ms), WebGL gra 6 s w ukrytym oknie pod tapetą. Nazwa pliku
     zależy od treści sceny, nie od daty, więc instalacja nowej wersji ich nie unieważnia.
@@ -143,6 +149,15 @@ Rodzaje (`kind`):
     pozycjami (`baked/<scena>/<preset>`).
   - [ ] Strony WebGL do pętli: czas wirtualny w stronie (podmiana `performance.now` i
     znaczników `requestAnimationFrame`) i zrzut płótna klatka po klatce.
+- [ ] **Faza 6, dystrybucja** (2026-12-23):
+  - [x] Ikona: litera S z deszczu kodu (`scripts/make-icon.swift`, każdy rozmiar rysowany
+    osobno, najmniejsze jako pełne S).
+  - [x] DMG do pobrania z GitHuba (`scripts/package.sh`, podpis ad hoc) i instalacja ze
+    źródeł jednym poleceniem (`scripts/install.sh`: Command Line Tools, yt-dlp, ffmpeg,
+    build, `~/Applications`).
+  - [x] README ze zrzutami. Zrzuty okien robi sama Scenka (`scenka://debug`, domyślnie
+    wyłączone), bo od macOS 15 nawet własne okna wymagają zgody na nagrywanie ekranu.
+  - [ ] Podpis Developer ID i notaryzacja (wymaga konta Apple Developer), Homebrew cask.
 - [ ] **Faza 5, dodatki:** efekty (przyciemnienie, rozmycie, tint, winieta, nasycenie),
   nakładki (zegar, data, pogoda z Open-Meteo, „teraz odtwarzane”, nazwy miejsc w Aerials),
   sceny interaktywne (kursor, dźwięk z Maca), tryb „ruch tylko gdy pulpit widoczny”.

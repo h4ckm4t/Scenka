@@ -53,7 +53,8 @@ final class LibraryWindowController: NSObject, NSWindowDelegate {
             try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
                 .write(to: Paths.snapshots.appendingPathComponent("library-window-swiftui.png"))
         }
-        Log.app.info("Migawka biblioteki: \(Paths.snapshots.path, privacy: .public)")
+        let cards = model.groups.reduce(0) { $0 + $1.items.count }
+        Log.app.info("Migawka biblioteki: \(cards) kart, \(model.imageCount) podglądów, okno widoczne: \(self.window?.occlusionState.contains(.visible) == true)")
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -112,6 +113,7 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var groups: [LibraryGroup] = []
     @Published private(set) var counts: [SceneCategory: Int] = [:]
     @Published private(set) var images: [String: NSImage] = [:]
+    var imageCount: Int { images.count }
     @Published private(set) var statusLine = ""
     @Published var hovered: String?
     @Published var dropTargeted = false

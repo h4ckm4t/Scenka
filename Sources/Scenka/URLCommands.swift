@@ -53,6 +53,8 @@ enum URLCommands {
             StatusMenuController.current?.dumpToLog()
         case "snapshot-library":
             MainActor.assumeIsolated { LibraryWindowController.shared.writeSnapshot() }
+        case "debug":   // test aids, off unless `defaults write local.scenka.app debugCommands -bool true`
+            MainActor.assumeIsolated { DebugCommands.handle(query) }
         case "fps":
             if let value = query["value"].flatMap(Int.init), [30, 60].contains(value) { engine.setSmoothFPS(value) }
         case "import":

@@ -31,6 +31,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Scenka" "$APP/Contents/MacOS/Scenka"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"   # scripts/make-icon.swift
 rsync -a --delete --exclude '.DS_Store' "$ROOT/Resources/Scenes/" "$APP/Contents/Resources/Scenes/"
 
 # Rozszerzenie com.apple.wallpaper (uruchamia je systemowy WallpaperAgent).

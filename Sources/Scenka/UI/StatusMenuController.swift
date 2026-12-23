@@ -56,6 +56,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) { menuIsOpen = true }
+
+    /// Test aid (`scenka://debug?do=menu`): opens the menu as a click would,
+    /// runs `action` while it is open, then closes it.
+    func openForTest(after delay: TimeInterval, _ action: @escaping @MainActor () -> Void) {
+        nonisolated(unsafe) let menu = self.menu
+        let timer = Timer(timeInterval: delay, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                action()
+                menu.cancelTracking()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        statusItem.button?.performClick(nil)
+    }
     func menuDidClose(_ menu: NSMenu) { menuIsOpen = false }
 
     /// Test aid: the menu as an indented list in the log, as it would open now.
