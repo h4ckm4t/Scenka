@@ -147,6 +147,7 @@ Rodzaje (`kind`):
     rozszerzenia. Teraz rozszerzenie wysyła świeżą listę zaraz po połączeniu z agentem.
   - [x] „Nagraj wszystkie animacje” (menu „Ekran blokady i wygaszacz”): 8 Matrixów
     i 3 Soft Motion, 11 nagrań, 529 MB, 11 s każde; limit nagrań 24 (jedno na preset).
+    Potwierdzone na żywo: Matrixy widać w Ustawieniach › Wygaszacz ekranu (sekcja „Scenka”).
     Matrix WebGL nadal bez nagrania (potrzebny zapis klatek z WKWebView).
   - [x] Sceny Metal nagrywane do pętli (`SceneBaker`): klatki renderowane poza ekranem
     w dowolnej chwili czasu sceny (od 60 s, za ewentualnym wstępem) prosto do
