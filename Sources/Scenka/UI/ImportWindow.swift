@@ -103,6 +103,10 @@ final class ImportModel: ObservableObject {
     @Published var smoothLoop = true
     @Published var removeBars = true
     @Published var setAsWallpaper = true
+    /// The whole video played from the network in a loop instead of a downloaded fragment.
+    @Published var wholeFromNetwork = false
+    /// With `wholeFromNetwork`: keep a copy on disk for later loops and the lock screen.
+    @Published var cacheStream = true
     @Published var stage: ImportStage?
     @Published var message: String?
     @Published var showBookmarklet = false
@@ -236,6 +240,12 @@ final class ImportModel: ObservableObject {
 
     var rangeNote: String {
         guard !isLive else { return "Transmisja na żywo: gra bez pobierania, adres odświeża się sam." }
+        if wholeFromNetwork && file == nil {
+            let length = duration.map { "(\(TimeCode.format($0))) " } ?? ""
+            return "Cały film \(length)gra od razu z sieci, w pętli. " + (cacheStream
+                ? "W tle zapisuje się na dysku, potem gra z pliku."
+                : "Bez zapisu na dysku: każda pętla pobiera film od nowa.")
+        }
         guard let (start, end) = range else { return "Podaj zakres, na przykład 0:00–0:30 (koniec po początku, w długości filmu)." }
         let length = end - start
         var text = "Pętla \(TimeCode.format(length)) "
@@ -323,7 +333,8 @@ final class ImportModel: ObservableObject {
     func startImport() {
         guard let info, phase == .ready || phase == .failed else { return }
         var options = ImportOptions()
-        if !info.isLive {
+        let whole = wholeFromNetwork && file == nil && !info.isLive
+        if !info.isLive && !whole {
             guard let (start, end) = range else {
                 message = rangeNote
                 return
@@ -338,7 +349,8 @@ final class ImportModel: ObservableObject {
         options.title = name.isEmpty ? nil : name
         phase = .importing
         message = nil
-        stage = info.isLive ? .finishing : .downloading(nil)
+        stage = info.isLive || whole ? .finishing : .downloading(nil)
+        let cache = cacheStream
         let options2 = options
         let file = self.file
         task = Task { [weak self, importer] in
@@ -350,8 +362,9 @@ final class ImportModel: ObservableObject {
                             if self?.phase == .importing { self?.stage = stage }
                         }
                     }
-                } else if info.isLive {
-                    folder = try await importer.addStream(info, fit: options2.fit, title: options2.title)
+                } else if info.isLive || whole {
+                    folder = try await importer.addStream(info, fit: options2.fit, title: options2.title,
+                                                          live: info.isLive, cache: cache)
                 } else {
                     folder = try await importer.importVideo(info, options: options2) { stage in
                         Task { @MainActor in
@@ -481,7 +494,20 @@ struct ImportView: View {
                     .compactMap { $0 }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
             }
-            if !info.isLive {
+            if !info.isLive && model.file == nil {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Sposób").frame(width: 60, alignment: .leading)
+                    Picker("Sposób", selection: $model.wholeFromNetwork) {
+                        Text("Fragment w pętli").tag(false)
+                        Text("Cały film z sieci").tag(true)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .disabled(model.phase == .importing)
+                }
+            }
+            if !info.isLive && !(model.wholeFromNetwork && model.file == nil) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Od").frame(width: 60, alignment: .leading)
                     TextField("0:00", text: $model.fromText).textFieldStyle(.roundedBorder).frame(width: 80)
@@ -548,7 +574,9 @@ struct ImportView: View {
 
     private var options: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !model.isLive {
+            if model.wholeFromNetwork && model.file == nil && !model.isLive {
+                Toggle("Zapisuj film na dysku (kolejne pętle, praca bez sieci i ekran blokady)", isOn: $model.cacheStream)
+            } else if !model.isLive {
                 Toggle("Płynna pętla (koniec przechodzi w początek)", isOn: $model.smoothLoop)
                 Toggle("Wytnij czarne pasy, jeśli są w filmie", isOn: $model.removeBars)
             }
@@ -581,7 +609,8 @@ struct ImportView: View {
                 }
                 Button(model.isLive ? "Dodaj transmisję" : "Dodaj scenę") { model.startImport() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(model.info == nil || model.busy || model.phase == .done || (!model.isLive && model.range == nil))
+                    .disabled(model.info == nil || model.busy || model.phase == .done
+                              || (!model.isLive && !(model.wholeFromNetwork && model.file == nil) && model.range == nil))
             }
             if model.showBookmarklet {
                 VStack(alignment: .leading, spacing: 6) {

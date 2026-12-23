@@ -49,7 +49,9 @@ enum RendererFactory {
         case .stream:
             guard let page = pkg.manifest.url else { throw RendererError.missingEntry(pkg.id) }
             let still = pkg.manifest.thumbnail.map { pkg.url(for: $0) }
-            return StreamRenderer(page: page, placeholder: still, fit: pkg.manifest.fit ?? SceneFit())
+            let live = pkg.manifest.isLiveStream
+            return StreamRenderer(page: page, placeholder: still, fit: pkg.manifest.fit ?? SceneFit(), live: live,
+                                  sceneID: pkg.id, cache: !live && (pkg.manifest.stream?.cache ?? true))
         }
     }
 

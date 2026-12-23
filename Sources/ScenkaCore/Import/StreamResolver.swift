@@ -1,15 +1,18 @@
 import Foundation
 
-/// Turns a stream page (YouTube Live, Twitch…) into an HLS address AVPlayer
-/// can play. A direct `.m3u8` address is used as it is.
+/// Turns a stream page (YouTube Live, Twitch…) or a video page into an address
+/// AVPlayer can play. A direct `.m3u8` address is used as it is.
 public enum StreamResolver {
-    static let formatSelector = "b[height<=2160][protocol^=m3u8]/b[height<=2160]/b"
+    static let liveSelector = "b[height<=2160][protocol^=m3u8]/b[height<=2160]/b"
+    /// Ordinary videos: the HLS playlist (H.264 up to 1080p; AVPlayer picks the
+    /// quality as the connection allows), else one MP4 file.
+    static let videoSelector = "bv*[protocol^=m3u8][height<=2160]/b[protocol^=m3u8]/bv*[ext=mp4][vcodec^=avc1][height<=1080]/b[ext=mp4]/b"
 
-    public static func resolve(_ page: String, tools: ExternalTools = .locate()) async throws -> URL {
+    public static func resolve(_ page: String, live: Bool = true, tools: ExternalTools = .locate()) async throws -> URL {
         if page.lowercased().contains(".m3u8"), let url = URL(string: page) { return url }
         guard let ytDlp = tools.ytDlp else { throw ImportError.missingTools(["yt-dlp"]) }
         let output = try await ProcessRunner.run(ytDlp, [
-            "-J", "--no-playlist", "--no-warnings", "-f", formatSelector, page,
+            "-J", "--no-playlist", "--no-warnings", "-f", live ? liveSelector : videoSelector, page,
         ])
         guard output.status == 0, let data = output.stdout.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

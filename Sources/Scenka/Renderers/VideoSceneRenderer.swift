@@ -15,7 +15,8 @@ final class VideoContainerView: NSView {
 /// Plays a `kind: video` scene: a gapless loop (AVPlayerLooper) decoded in
 /// hardware and drawn by AVPlayerLayer, with no extra per-frame work in the app.
 /// With `live` it plays an HLS stream instead (no loop, back to the live edge
-/// after a pause, `onFailure` when the stream breaks).
+/// after a pause, `onFailure` when the stream breaks). With `remote` it plays a
+/// whole video from the network in a loop (`onLoopEnd` may take over at the end).
 /// `fill`: fill the screen, crop position set by `anchorX/anchorY`.
 /// `fitBlur`: the whole frame on a blurred, enlarged copy of the same video (one decode, two layers).
 final class VideoSceneRenderer: NSObject, SceneRenderer {
@@ -34,17 +35,25 @@ final class VideoSceneRenderer: NSObject, SceneRenderer {
     private var paused = false
     private var reportedReady = false
     private let live: Bool
+    private let remote: Bool
     private var liveItem: AVPlayerItem?
     private var liveOutput: AVPlayerItemVideoOutput?
     private var itemObservations: [NSKeyValueObservation] = []
     private var failureTokens: [NSObjectProtocol] = []
-    /// Live only: the stream failed or stopped; the owner fetches a fresh address.
+    /// Live and remote: the stream failed or stopped; the owner fetches a fresh address.
     var onFailure: (() -> Void)?
+    /// Remote only: the video reached its end. Returning `true` means the owner
+    /// takes over (e.g. switches to the copy on disk); otherwise it starts again.
+    var onLoopEnd: (() -> Bool)?
 
-    init(url: URL, fit: SceneFit, muted: Bool, live: Bool = false) {
+    private var streaming: Bool { live || remote }
+    private var label: String { live ? "Transmisja" : "Film z sieci" }
+
+    init(url: URL, fit: SceneFit, muted: Bool, live: Bool = false, remote: Bool = false) {
         self.url = url
         self.fit = fit
         self.live = live
+        self.remote = remote
         super.init()
 
         player.isMuted = muted
@@ -80,8 +89,8 @@ final class VideoSceneRenderer: NSObject, SceneRenderer {
     }
 
     func start() {
-        if live {
-            startLive()
+        if streaming {
+            startStreaming()
             return
         }
         let asset = AVURLAsset(url: url)
@@ -113,9 +122,10 @@ final class VideoSceneRenderer: NSObject, SceneRenderer {
         }
     }
 
-    private func startLive() {
+    private func startStreaming() {
         let item = AVPlayerItem(url: url)
-        item.preferredForwardBufferDuration = 8
+        item.preferredForwardBufferDuration = live ? 8 : 20
+        let label = self.label
         let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         item.add(output)
         liveItem = item
@@ -126,14 +136,14 @@ final class VideoSceneRenderer: NSObject, SceneRenderer {
                 DispatchQueue.main.async {
                     guard let self, size.width > 0, size.height > 0, size != self.videoSize else { return }
                     self.videoSize = size
-                    Log.render.info("Transmisja: \(Int(size.width), privacy: .public)×\(Int(size.height), privacy: .public), dopasowanie \(self.fit.mode.rawValue, privacy: .public)")
+                    Log.render.info("\(label, privacy: .public): \(Int(size.width), privacy: .public)×\(Int(size.height), privacy: .public), dopasowanie \(self.fit.mode.rawValue, privacy: .public)")
                     self.layoutLayers()
                 }
             },
             item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 guard item.status == .failed else { return }
                 DispatchQueue.main.async {
-                    Log.render.error("Transmisja: \(item.error?.localizedDescription ?? "błąd", privacy: .public)")
+                    Log.render.error("\(label, privacy: .public): \(item.error?.localizedDescription ?? "błąd", privacy: .public)")
                     self?.onFailure?()
                 }
             },
@@ -141,8 +151,18 @@ final class VideoSceneRenderer: NSObject, SceneRenderer {
         let center = NotificationCenter.default
         for name in [AVPlayerItem.failedToPlayToEndTimeNotification, AVPlayerItem.didPlayToEndTimeNotification] {
             failureTokens.append(center.addObserver(forName: name, object: item, queue: .main) { [weak self] _ in
-                Log.render.error("Transmisja przerwana")
-                self?.onFailure?()
+                guard let self else { return }
+                if self.remote, name == AVPlayerItem.didPlayToEndTimeNotification {
+                    // The end of an ordinary video: loop, unless the owner switches to the file on disk.
+                    if self.onLoopEnd?() == true { return }
+                    item.seek(to: .zero) { [weak self] _ in
+                        guard let self, !self.paused else { return }
+                        self.player.play()
+                    }
+                    return
+                }
+                Log.render.error("\(label, privacy: .public): przerwane")
+                self.onFailure?()
             })
         }
         player.automaticallyWaitsToMinimizeStalling = true
@@ -166,7 +186,7 @@ final class VideoSceneRenderer: NSObject, SceneRenderer {
     }
 
     func snapshot(_ completion: @escaping (CGImage?) -> Void) {
-        if live {
+        if streaming {
             guard let item = liveItem, let output = liveOutput,
                   let buffer = output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil) else {
                 completion(nil)

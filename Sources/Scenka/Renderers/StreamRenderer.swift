@@ -1,16 +1,24 @@
 import AppKit
 import ScenkaCore
 
-/// A live stream (`kind: stream`): YouTube Live, webcams, anything yt-dlp
-/// resolves to HLS, or a direct `.m3u8` address. Shows the scene's still
-/// picture until the stream plays. Stream addresses expire after a few hours,
-/// so it fetches a fresh one every few hours and whenever playback breaks.
+/// A scene played from the network (`kind: stream`). Live: YouTube Live,
+/// webcams, anything yt-dlp resolves to HLS, or a direct `.m3u8` address.
+/// Not live (`stream.live = false`): a whole ordinary video in a loop; its copy
+/// on disk (StreamCache) plays when there is one, and once the copy finishes
+/// during streaming, the next loop starts from the file.
+/// Shows the scene's still picture until the video plays. Stream addresses
+/// expire after a few hours, so it fetches a fresh one every few hours (live)
+/// and whenever playback breaks.
 final class StreamRenderer: NSObject, SceneRenderer {
     private let container = NSView()
     var view: NSView { container }
     var onReady: (() -> Void)?
 
     private let page: String
+    private let live: Bool
+    private let sceneID: String
+    private let cache: Bool
+    private var fromDisk = false
     private let fit: SceneFit
     private let placeholder: NSImage?
     private var inner: VideoSceneRenderer?
@@ -21,8 +29,11 @@ final class StreamRenderer: NSObject, SceneRenderer {
     private var refreshTimer: Timer?
     private var pausedAt: Date?
 
-    init(page: String, placeholder: URL?, fit: SceneFit) {
+    init(page: String, placeholder: URL?, fit: SceneFit, live: Bool = true, sceneID: String = "", cache: Bool = false) {
         self.page = page
+        self.live = live
+        self.sceneID = sceneID
+        self.cache = cache
         self.fit = fit
         self.placeholder = placeholder.flatMap { NSImage(contentsOf: $0) }
         super.init()
@@ -35,20 +46,51 @@ final class StreamRenderer: NSObject, SceneRenderer {
 
     func start() {
         onReady?()
+        if !live, let file = StreamCache.file(for: sceneID) {
+            playFromDisk(file)
+            return
+        }
         resolve()
-        // Addresses from YouTube last about six hours.
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 4 * 3600, repeats: true) { [weak self] _ in
-            self?.resolve()
+        if live {
+            // Addresses from YouTube last about six hours.
+            refreshTimer = Timer.scheduledTimer(withTimeInterval: 4 * 3600, repeats: true) { [weak self] _ in
+                self?.resolve()
+            }
+        } else if cache {
+            let id = sceneID, page = self.page, height = Self.tallestDisplayPixels
+            MainActor.assumeIsolated { StreamCache.shared.ensure(id: id, page: page, maxHeight: height) }
         }
     }
 
+    private static var tallestDisplayPixels: Int {
+        Int(NSScreen.screens.map { $0.frame.height * $0.backingScaleFactor }.max() ?? 2160)
+    }
+
+    /// The copy on disk loops like any video file (no network, no gap).
+    private func playFromDisk(_ file: URL) {
+        fromDisk = true
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        let id = sceneID
+        MainActor.assumeIsolated { StreamCache.shared.touch(id) }
+        show(VideoSceneRenderer(url: file, fit: fit, muted: true))
+        Log.render.info("Film z sieci: gram kopię z dysku \(file.lastPathComponent, privacy: .public)")
+    }
+
+    /// The streamed video ended: the next loop comes from disk once the copy is there.
+    private func loopEnded() -> Bool {
+        guard !live, !stopped, let file = StreamCache.file(for: sceneID) else { return false }
+        playFromDisk(file)
+        return true
+    }
+
     private func resolve() {
-        guard !stopped, !resolving else { return }
+        guard !stopped, !resolving, !fromDisk else { return }
         resolving = true
-        let page = self.page
+        let page = self.page, live = self.live
         Task { @MainActor [weak self] in
             do {
-                let url = try await StreamResolver.resolve(page)
+                let url = try await StreamResolver.resolve(page, live: live)
                 guard let self, !self.stopped else { return }
                 self.resolving = false
                 self.failures = 0
@@ -56,7 +98,7 @@ final class StreamRenderer: NSObject, SceneRenderer {
             } catch {
                 guard let self, !self.stopped else { return }
                 self.resolving = false
-                Log.render.error("Transmisja \(page, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                Log.render.error("\(live ? "Transmisja" : "Film z sieci", privacy: .public) \(page, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 self.retryLater()
             }
         }
@@ -68,9 +110,19 @@ final class StreamRenderer: NSObject, SceneRenderer {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.resolve() }
     }
 
-    /// The new stream fades in over the old one, which then goes away.
     private func attach(_ url: URL) {
-        let video = VideoSceneRenderer(url: url, fit: fit, muted: true, live: true)
+        let video = VideoSceneRenderer(url: url, fit: fit, muted: true, live: live, remote: !live)
+        video.onFailure = { [weak self, weak video] in
+            guard let self, let video, video === self.inner else { return }
+            self.retryLater()
+        }
+        video.onLoopEnd = { [weak self] in self?.loopEnded() ?? false }
+        show(video)
+        Log.render.info("\(self.live ? "Transmisja" : "Film z sieci", privacy: .public): odtwarzam \(url.host ?? "", privacy: .public)")
+    }
+
+    /// The new video fades in over the old one, which then goes away.
+    private func show(_ video: VideoSceneRenderer) {
         let old = inner
         inner = video
         let view = video.view
@@ -89,13 +141,8 @@ final class StreamRenderer: NSObject, SceneRenderer {
                 })
             }
         }
-        video.onFailure = { [weak self, weak video] in
-            guard let self, let video, video === self.inner else { return }
-            self.retryLater()
-        }
         video.start()
         if paused { video.setPaused(true) }
-        Log.render.info("Transmisja: odtwarzam \(url.host ?? "", privacy: .public)")
     }
 
     func setPaused(_ paused: Bool) {
@@ -106,8 +153,12 @@ final class StreamRenderer: NSObject, SceneRenderer {
             inner?.setPaused(true)
         } else {
             // After a long pause the old address may be dead: start afresh.
-            if let pausedAt, Date().timeIntervalSince(pausedAt) > 600 {
-                resolve()
+            if let pausedAt, Date().timeIntervalSince(pausedAt) > 600, !fromDisk {
+                if !live, let file = StreamCache.file(for: sceneID) {
+                    playFromDisk(file)
+                } else {
+                    resolve()
+                }
             }
             pausedAt = nil
             inner?.setPaused(false)

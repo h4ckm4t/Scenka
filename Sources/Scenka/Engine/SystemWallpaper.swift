@@ -55,6 +55,20 @@ enum SystemWallpaper {
 
     /// Writes the list of video scenes that have their file on disk, and tells
     /// the extension when it changed.
+    /// The video file of a user scene: its own file, or the copy on disk of a
+    /// video played from the network. Nil for live streams and missing files.
+    static func videoFile(of pkg: ScenePackage) -> URL? {
+        switch pkg.manifest.kind {
+        case .video:
+            guard let video = pkg.entryURL, FileManager.default.fileExists(atPath: video.path) else { return nil }
+            return video
+        case .stream where !pkg.manifest.isLiveStream:
+            return StreamCache.file(for: pkg.id)
+        default:
+            return nil
+        }
+    }
+
     static func updateIndex(library: SceneLibrary, fitOverrides: [String: SceneFit], current: Current?) {
         let fm = FileManager.default
         var items: [Item] = []
@@ -68,7 +82,7 @@ enum SystemWallpaper {
         }
         if let lastCurrent, fm.fileExists(atPath: lastCurrent.video) { items.append(lastCurrent) }
 
-        for pkg in library.scenes where pkg.manifest.kind == .video {
+        for pkg in library.scenes where pkg.manifest.kind == .video || pkg.manifest.kind == .stream {
             let fit = Fit(fitOverrides[pkg.id] ?? pkg.manifest.fit ?? SceneFit())
             if pkg.manifest.source?.type == "aerial" {
                 // Apple's films: every one on disk is a wallpaper of its own. The
@@ -91,7 +105,7 @@ enum SystemWallpaper {
                 continue
             }
             // Only files the sandboxed extension may read (Scenka's own folder).
-            guard !pkg.isBundled, let video = pkg.entryURL, fm.fileExists(atPath: video.path) else { continue }
+            guard !pkg.isBundled, let video = videoFile(of: pkg) else { continue }
             let thumbnail = pkg.manifest.thumbnail.map { pkg.url(for: $0) }.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
             items.append(Item(id: pkg.id, title: pkg.title, video: video.path, thumbnail: thumbnail?.path, fit: fit))
         }

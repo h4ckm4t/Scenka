@@ -103,11 +103,16 @@ Rodzaje (`kind`):
   - [x] Okno biblioteki (⌘L, SwiftUI): karty z podglądem, źródła z licznikami,
     wyszukiwanie, wybór monitora, menu kontekstowe (dopasowanie, pobieranie, Finder,
     usuwanie), plik upuszczony na okno otwiera import z dysku (te same podglądy 21:9).
-  - [ ] Cały film z sieci w pętli, bez przycinania (decyzja 2026-12-23: strumień + cache).
-    Scena gra od razu z sieci (AVPlayer, format do rozdzielczości ekranu, który AVFoundation
-    odtwarza: AV1 albo H.264 w MP4, HLS), a yt-dlp w tle zapisuje ten sam film w
-    `Cache/Streams`. Kolejne pętle, praca offline i ekran blokady grają z pliku. Limit cache
-    (np. 20 GB), najstarsze filmy znikają same.
+  - [x] Cały film z sieci w pętli, bez przycinania (decyzja 2026-12-23: strumień + cache).
+    Scena `kind: stream` ze `stream: {live: false, cache: true}`, id `yt-full-…`. Pierwsza
+    pętla gra główną listę HLS przez AVPlayer (adaptacyjnie, 240p → 1080p w ok. 11 s),
+    a `StreamCache` w tle pobiera yt-dlp do `Cache/Streams/<id>.mp4`: AV1 do 4K, gdy Mac
+    dekoduje AV1 sprzętowo, inaczej H.264 do 1080p. Na końcu pętli scena przełącza się na
+    plik, a przy kolejnym starcie gra od razu z dysku (AVPlayerLooper). Kopia trafia do
+    tapet systemowych i „Jak na pulpicie”. Limit 20 GB (`streamCacheGB`), usuwane najdawniej
+    oglądane, pojedynczy film najwyżej połowa limitu; usunięcie sceny usuwa jej kopię.
+    Sprawdzone: NASA 6:46 → AV1 3840×2160, 198 MB w ok. 14 s; film 84 s przełączył się
+    na dysk po pierwszej pętli. Import: okno („Sposób: Cały film z sieci”) i `--stream`.
   - [x] Podglądy scen rysowanych w kodzie (`SceneThumbnails`): Metal renderuje dowolną
     chwilę poza ekranem (5–20 ms), WebGL gra 6 s w ukrytym oknie pod tapetą. Nazwa pliku
     zależy od treści sceny, nie od daty, więc instalacja nowej wersji ich nie unieważnia.

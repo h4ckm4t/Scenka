@@ -3,6 +3,8 @@ import ScenkaCore
 
 /// `Scenka --import <link or file> [--from 1:23] [--to 2:05] [--fit fill|blur]
 /// [--anchor-y 0.5] [--no-loop] [--title "…"] [--set]`
+/// `Scenka --import <link> --stream [--no-cache]`: the whole video, played from
+/// the network in a loop (and copied to disk in the background unless `--no-cache`).
 ///
 /// Imports without opening any window, for scripts and tests. The running
 /// app notices the new scene folder by itself; `--set` also switches to it.
@@ -33,6 +35,8 @@ enum ImportCLI {
         if args.contains("--no-loop") { options.crossfade = 0 }
         options.title = value("--title")
         let switchTo = args.contains("--set")
+        let whole = args.contains("--stream")
+        let cache = !args.contains("--no-cache")
 
         Paths.ensureDirectories()
         let importer = VideoImporter()
@@ -47,8 +51,9 @@ enum ImportCLI {
                     printer.show(.checking)
                     let info = try await importer.probe(target)
                     print("Film: \(info.title) · \(info.duration.map(TimeCode.format) ?? "na żywo") · \(info.width ?? 0)×\(info.height ?? 0)")
-                    if info.isLive {
-                        folder = try await importer.addStream(info, fit: options.fit, title: options.title)
+                    if info.isLive || whole {
+                        folder = try await importer.addStream(info, fit: options.fit, title: options.title,
+                                                              live: info.isLive, cache: cache)
                     } else {
                         folder = try await importer.importVideo(info, options: options) { printer.show($0) }
                     }

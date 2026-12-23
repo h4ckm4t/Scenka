@@ -292,11 +292,16 @@ public final class VideoImporter: Sendable {
         return try install(folder, id: sceneID)
     }
 
-    /// Adds a live stream: nothing is downloaded, the scene stores the link.
-    public func addStream(_ info: RemoteVideoInfo, fit: SceneFit, title: String? = nil) async throws -> URL {
+    /// Adds a scene played from the network: a live stream, or (`live: false`)
+    /// a whole ordinary video in a loop, copied to the cache in the background
+    /// when `cache` is on. Nothing is downloaded now; the scene stores the link.
+    public func addStream(_ info: RemoteVideoInfo, fit: SceneFit, title: String? = nil,
+                          live: Bool = true, cache: Bool = true) async throws -> URL {
         let work = try makeWorkFolder()
         defer { try? FileManager.default.removeItem(at: work) }
-        let sceneID = Self.sceneID(prefix: info.extractor == "youtube" ? "yt-live" : "live", base: info.id, range: nil)
+        let youtube = info.extractor == "youtube"
+        let sceneID = Self.sceneID(prefix: live ? (youtube ? "yt-live" : "live") : (youtube ? "yt-full" : "full"),
+                                   base: info.id, range: nil)
         let folder = work.appendingPathComponent(sceneID)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var thumbnail: String?
@@ -311,7 +316,9 @@ public final class VideoImporter: Sendable {
         }
         let manifest = SceneManifest(
             schema: 1, id: sceneID, title: title ?? info.title, kind: .stream,
-            url: Self.streamPage(info), thumbnail: thumbnail, tags: ["na żywo", info.extractor], fit: fit,
+            url: live ? Self.streamPage(info) : info.webpageURL,
+            stream: live ? nil : StreamOptions(live: false, cache: cache),
+            thumbnail: thumbnail, tags: [live ? "na żywo" : "cały film", info.extractor], fit: fit,
             source: SceneSource(type: info.extractor, url: info.webpageURL, title: info.title, author: info.uploader)
         )
         try Self.write(manifest, to: folder)

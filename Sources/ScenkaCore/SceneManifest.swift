@@ -11,7 +11,8 @@ public enum SceneKind: String, Codable, Sendable {
     case web
     /// Video file looped with no gap.
     case video
-    /// Live HLS stream (e.g. YouTube Live via yt-dlp, webcams).
+    /// Played from the network: a live HLS stream (YouTube Live via yt-dlp,
+    /// webcams) or, with `stream.live = false`, a whole ordinary video in a loop.
     case stream
 }
 
@@ -121,6 +122,21 @@ public struct SceneSource: Codable, Sendable, Hashable {
     public var license: String?
 }
 
+/// For `stream` scenes.
+public struct StreamOptions: Codable, Sendable, Hashable {
+    /// `false`: an ordinary video, played whole from the network in a loop.
+    /// Default `true`: a live broadcast.
+    public var live: Bool?
+    /// Ordinary videos only: keep a copy in `Cache/Streams`, so later loops,
+    /// offline use and the lock screen play from disk. Default `true`.
+    public var cache: Bool?
+
+    public init(live: Bool? = nil, cache: Bool? = nil) {
+        self.live = live
+        self.cache = cache
+    }
+}
+
 public struct WebOptions: Codable, Sendable, Hashable {
     /// Fixed part of the query added to the page URL.
     public var query: String?
@@ -164,6 +180,7 @@ public struct SceneManifest: Codable, Sendable, Hashable {
     public var entry: String?
     /// For `stream`: the stream page URL (YouTube) or a direct `.m3u8` address.
     public var url: String?
+    public var stream: StreamOptions?
     public var thumbnail: String?
     public var tags: [String]?
     public var fit: SceneFit?
@@ -178,6 +195,11 @@ public struct SceneManifest: Codable, Sendable, Hashable {
     public var metal: MetalOptions?
     public var source: SceneSource?
     public var credits: String?
+}
+
+extension SceneManifest {
+    /// A live broadcast, as opposed to an ordinary video played from the network.
+    public var isLiveStream: Bool { kind == .stream && (stream?.live ?? true) }
 }
 
 /// A loaded scene: its manifest plus the folder it lives in.

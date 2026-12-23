@@ -36,6 +36,7 @@
   kosmosu) z polskimi nazwami. Film pobiera się z serwerów Apple przy pierwszym wyborze.
 - **YouTube i pliki:** wklejasz link (YouTube, Vimeo i wszystko, co zna yt-dlp) albo upuszczasz
   plik. Wybierasz fragment, kadr na ekranie 21:9 albo 16:9, a Scenka robi płynną pętlę w HEVC.
+  Cały film może też grać prosto z sieci: rusza od razu, a w tle zapisuje się na dysku w 4K.
 - **Transmisje na żywo:** YouTube Live i kamery internetowe grają bez pobierania, na przykład
   Ziemia z ISS.
 - **Ekran blokady i wygaszacz:** pozycja „Jak na pulpicie” w Ustawieniach systemowych pokazuje
@@ -141,6 +142,19 @@ Import pobiera tylko potrzebny fragment i wycina czarne pasy. Koniec pętli prze
 w początek, więc szwu nie widać. Film jest kodowany sprzętowo do HEVC i trafia do
 biblioteki. Transmisję na żywo okno rozpoznaje samo i dodaje jako scenę bez pobierania.
 
+**Cały film z sieci.** W oknie importu przełącz „Sposób” na „Cały film z sieci”. Film rusza
+od razu ze strumienia YouTube, a jakość sama rośnie do 1080p w kilka sekund. W tle Scenka
+zapisuje go na dysku w najlepszej jakości, jaką Mac dekoduje sprzętowo: AV1 do 4K na M3
+i nowszych, a na starszych H.264 do 1080p. Po pierwszej pętli film gra już z dysku, czyli
+bez sieci, w pełnej rozdzielczości i także na ekranie blokady. Sześciominutowy film NASA
+w 4K zajmuje ok. 200 MB.
+
+Kopie zajmują razem najwyżej 20 GB (`streamCacheGB` w `config.json`). Gdy brakuje miejsca,
+znikają najdawniej oglądane. Film większy niż połowa limitu gra zawsze z sieci, a usunięcie
+sceny usuwa też jej kopię. Podpis w bibliotece pokazuje stan: „na dysku”, „zapisuję 42%”
+albo „z sieci”. Bez zapisu na dysku każda pętla pobiera film od nowa i film nie trafia na
+ekran blokady.
+
 **Z dysku.** Upuść plik na okno biblioteki albo wybierz „Dodaj film z dysku…”. Dostajesz te
 same podglądy i opcje.
 
@@ -159,11 +173,13 @@ Pierwszy film, który trafił na tapetę Scenki:
 S=/Applications/Scenka.app/Contents/MacOS/Scenka   # albo ~/Applications/…
 $S --import "https://www.youtube.com/watch?v=…" --set                 # cały film
 $S --import "<url>" --from 1:23 --to 1:53 --fit blur --set            # fragment, cały kadr
+$S --import "<url>" --stream --set                                    # cały film z sieci
 $S --import ~/Movies/plaża.mov --anchor-y 0.3 --title "Plaża"         # plik z dysku
 ```
 
 `--fit fill|blur` to dopasowanie (wypełnij i przytnij albo cały kadr na rozmytym tle),
-`--anchor-y` to kadr (0 = góra). Z filmów dłuższych niż 5 minut fragment jest wycinany wprost
+`--anchor-y` to kadr (0 = góra), `--stream` gra film z sieci (z `--no-cache` bez kopii na
+dysku). Z filmów dłuższych niż 5 minut fragment jest wycinany wprost
 ze strumienia, bez pobierania całości.
 
 Import z YouTube jest przeznaczony do użytku prywatnego. Szanuj prawa autorów filmów.
@@ -174,7 +190,8 @@ Scena `kind: stream`, np. dodana z linku `https://www.youtube.com/@NASA/live`, g
 przez AVPlayer, bez pobierania. Zanim strumień ruszy, widać miniaturę. Po pauzie scena wraca
 do bieżącego momentu. Adres strumienia odświeża się co 4 godziny i po każdym zerwaniu, bo
 YouTube unieważnia go po kilku godzinach. Link do strony kanału `/live` działa dalej, gdy
-transmisja zacznie się od nowa pod innym adresem.
+transmisja zacznie się od nowa pod innym adresem. Zwykły film z YouTube może grać z sieci
+w pętli tak samo, zob. „Cały film z sieci”.
 
 ## Ekran blokady i wygaszacz
 
@@ -192,6 +209,7 @@ końca w początek. Nagrywanie rusza samo ok. 10 s po wybraniu animacji i nie wp
 Na ekranie 5120×2160 trwa ok. 11 s, a nagranie zajmuje ok. 55 MB. Zostaje 8 ostatnich nagrań.
 Nagrywanie wyłączysz w menu „Ekran blokady i wygaszacz”. Strony WebGL i transmisje na żywo
 nie mają jeszcze nagrania, więc przy nich „Jak na pulpicie” zostaje przy poprzedniej scenie.
+Cały film z sieci trafia na ekran blokady, gdy tylko jego kopia zapisze się na dysku.
 
 Gdy okno Scenki zakrywa pulpit, rozszerzenie wstrzymuje swoją kopię i gra tylko na ekranie
 blokady i w wygaszaczu. Filmy Apple w 240 kl./s dekoduje w ok. 60 kl./s.
@@ -230,7 +248,8 @@ kurtyna.
 ## Prywatność i sieć
 
 Scenka nie zbiera żadnych danych. Z siecią łączy się tylko po filmy Apple (serwery Apple),
-po filmy, miniatury i transmisje z YouTube (yt-dlp i sam proces Scenki). Strony WebGL grają
+po filmy, miniatury, transmisje i filmy grane z sieci z YouTube (yt-dlp i sam proces
+Scenki). Strony WebGL grają
 offline. Zapora w stylu [LuLu](https://objective-see.org/products/lulu.html) musi przepuścić
 Scenkę oraz yt-dlp i ffmpeg.
 

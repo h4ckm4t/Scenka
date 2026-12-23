@@ -11,6 +11,7 @@ final class WallpaperEngine {
     private var screenToken: NSObjectProtocol?
     private var aerialToken: NSObjectProtocol?
     private var recordToken: NSObjectProtocol?
+    private var streamCacheToken: NSObjectProtocol?
     private var pendingRecording: DispatchWorkItem?
 
     /// Called whenever something the menu shows changes.
@@ -35,6 +36,7 @@ final class WallpaperEngine {
         library.onChange = { [weak self] in
             guard let self else { return }
             Log.engine.info("Biblioteka zmieniona: \(self.library.scenes.count, privacy: .public) scen")
+            self.pruneStreamCache()
             self.applyAll(force: false)
             self.updateSystemWallpapers()
             self.changed()
@@ -54,6 +56,23 @@ final class WallpaperEngine {
             self?.changed()
         }
         scheduleRecording()
+        // Copies of videos played from the network: a finished one goes to
+        // System Settings and replaces the stream on the next loop.
+        streamCacheToken = NotificationCenter.default.addObserver(
+            forName: StreamCache.changed, object: nil, queue: .main
+        ) { [weak self] note in
+            // Progress only refreshes the menu and the library; a finished or
+            // removed copy also changes the list in System Settings.
+            let id = note.object as? String ?? ""
+            let downloading = MainActor.assumeIsolated { () -> Bool in
+                if case .downloading = StreamCache.shared.state(for: id) { return true }
+                return false
+            }
+            if !downloading { self?.updateSystemWallpapers() }
+            self?.changed()
+        }
+        MainActor.assumeIsolated { StreamCache.shared.limitBytes = Int64(config.streamCacheGB * 1_073_741_824) }
+        pruneStreamCache()
 
         power.onChange = { [weak self] in self?.updatePlayback() }
         power.start()
@@ -98,7 +117,7 @@ final class WallpaperEngine {
             guard let loop = MainActor.assumeIsolated({ SceneBaker.shared.loop(job) }) else { return nil }
             return SystemWallpaper.Current(title: title, video: loop.video, still: loop.still, fit: SceneFit())
         default:
-            guard pkg.manifest.kind == .video, !pkg.isBundled, let video = pkg.entryURL, fm.fileExists(atPath: video.path) else { return nil }
+            guard !pkg.isBundled, let video = SystemWallpaper.videoFile(of: pkg) else { return nil }
             let still = pkg.manifest.thumbnail.map { pkg.url(for: $0) }.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
             return SystemWallpaper.Current(title: title, video: video, still: still, fit: fit)
         }
@@ -177,6 +196,10 @@ final class WallpaperEngine {
     /// Shows a scene on every display (`displayUUID == nil`) or on one.
     /// `overrides` replace parameter values (e.g. any Apple film, not only the presets).
     func setScene(_ sceneID: String, preset: String?, overrides: [String: ParamValue]? = nil, displayUUID: String? = nil) {
+        if library.scene(id: sceneID) == nil {
+            // Just imported (e.g. `--import … --set`): the folder watcher may not have noticed it yet.
+            library.reload()
+        }
         guard library.scene(id: sceneID) != nil else {
             Log.engine.error("Brak sceny \(sceneID, privacy: .public)")
             return
@@ -276,8 +299,15 @@ final class WallpaperEngine {
         }
     }
 
+    /// Copies whose scene was deleted go too.
+    private func pruneStreamCache() {
+        let ids = Set(library.scenes.map(\.id))
+        MainActor.assumeIsolated { StreamCache.shared.prune(keeping: ids) }
+    }
+
     func reloadLibrary() {
         library.reload()
+        pruneStreamCache()
         applyAll(force: true)
         updateSystemWallpapers()
         changed()

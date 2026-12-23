@@ -263,7 +263,8 @@ final class LibraryModel: ObservableObject {
                 return LibraryItem(id: "scene:\(pkg.id)", sceneID: pkg.id, presetID: nil, shot: nil, title: pkg.title,
                                    subtitle: subtitle(for: pkg), category: category, thumbnail: source,
                                    isUserScene: !pkg.isBundled, isVideo: true,
-                                   link: pkg.manifest.source?.url.flatMap { $0.hasPrefix("http") ? $0 : nil })
+                                   link: pkg.manifest.source?.url.flatMap { $0.hasPrefix("http") ? $0 : nil },
+                                   download: streamDownload(pkg))
             }
             byCategory[category] = [LibraryGroup(id: "user:\(category.rawValue)", title: category.title, items: items)]
         }
@@ -296,8 +297,31 @@ final class LibraryModel: ObservableObject {
         statusLine = status
     }
 
+    /// A whole video played from the network: whether its copy is on disk.
+    private func streamDownload(_ pkg: ScenePackage) -> LibraryItem.Download {
+        guard pkg.manifest.kind == .stream, !pkg.manifest.isLiveStream else { return .notNeeded }
+        switch StreamCache.shared.state(for: pkg.id) {
+        case .ready: return .local
+        case .downloading(let fraction): return .downloading(fraction)
+        default: return pkg.manifest.stream?.cache == false ? .notNeeded : .remote
+        }
+    }
+
+    private func streamNote(_ pkg: ScenePackage) -> String? {
+        guard pkg.manifest.kind == .stream, !pkg.manifest.isLiveStream else { return nil }
+        switch StreamCache.shared.state(for: pkg.id) {
+        case .ready: return "cały film, na dysku"
+        case .downloading(let fraction): return "cały film, zapisuję \(Int(fraction * 100))%"
+        case .tooLarge: return "cały film z sieci (za duży na dysk)"
+        default: return "cały film z sieci"
+        }
+    }
+
     private func subtitle(for pkg: ScenePackage) -> String {
         let source = pkg.manifest.source
+        if let note = streamNote(pkg) {
+            return [pkg.category == .youtube ? "YouTube" : source?.type.capitalized, note].compactMap { $0 }.joined(separator: " · ")
+        }
         switch pkg.category {
         case .youtube: return source?.author.map { "YouTube · \($0)" } ?? "YouTube"
         case .live: return "Na żywo · " + (source?.author ?? source?.type ?? "transmisja")

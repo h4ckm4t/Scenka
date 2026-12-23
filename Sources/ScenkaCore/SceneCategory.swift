@@ -52,7 +52,8 @@ extension ScenePackage {
     public var category: SceneCategory {
         switch manifest.kind {
         case .stream:
-            return .live
+            guard !manifest.isLiveStream else { return .live }
+            return manifest.source?.type == "youtube" ? .youtube : .online
         case .metal, .web:
             return .animations
         case .video:

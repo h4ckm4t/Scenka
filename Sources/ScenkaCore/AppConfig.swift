@@ -55,6 +55,8 @@ public struct AppConfig: Codable, Sendable {
     /// Record the animation on the desktop (Metal) into a video loop, so the
     /// lock screen and the screen saver can show it too.
     public var recordForLockScreen = true
+    /// Size limit of the copies of videos played from the network, in GB.
+    public var streamCacheGB: Double = 20
 
     public init() {}
 
@@ -68,6 +70,7 @@ public struct AppConfig: Codable, Sendable {
         smoothFPS = try c.decodeIfPresent(Int.self, forKey: .smoothFPS) ?? d.smoothFPS
         fitOverrides = (try? c.decodeIfPresent([String: SceneFit].self, forKey: .fitOverrides)) ?? d.fitOverrides
         recordForLockScreen = try c.decodeIfPresent(Bool.self, forKey: .recordForLockScreen) ?? d.recordForLockScreen
+        streamCacheGB = try c.decodeIfPresent(Double.self, forKey: .streamCacheGB) ?? d.streamCacheGB
     }
 
     public static func load() -> AppConfig {
