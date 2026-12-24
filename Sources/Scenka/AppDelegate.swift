@@ -31,10 +31,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SceneBaker.shared.library = engine.library
         }
         engine.start()
+        SingleInstance.listen { LibraryWindowController.shared.show() }
         Log.app.info("Scenka uruchomiona, scen: \(engine.library.scenes.count, privacy: .public)")
 
         for url in pendingURLs { URLCommands.handle(url, engine: engine) }
         pendingURLs.removeAll()
+    }
+
+    /// Started again from Finder or Spotlight while running: there is no Dock
+    /// icon or window to come forward, so show the library.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        MainActor.assumeIsolated { LibraryWindowController.shared.show() }
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {

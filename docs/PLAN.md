@@ -260,6 +260,10 @@ Rodzaje (`kind`):
   - [x] Menu główne z „Edycją” (2026-12-23): Scenka działa z paska menu (`.accessory`),
     a bez menu głównego pola tekstowe nie dostawały ⌘V/⌘C/⌘A/⌘Z (użytkownik nie mógł
     wkleić klucza). Menu nie jest widoczne, ale jego skróty działają.
+  - [x] Jedna Scenka naraz (2026-12-24): `flock` na `.scenka.lock` w folderze Scenki
+    (`O_CLOEXEC`, żeby yt-dlp i ffmpeg nie przejęły blokady; system zwalnia ją także po
+    awarii). Druga kopia, także z innego folderu, czeka do 2 s na zamykającą się Scenkę,
+    prosi działającą o pokazanie biblioteki i się zamyka. `--import` działa obok.
 
 ## Przegląd bezpieczeństwa i prywatności (2026-12-23)
 
