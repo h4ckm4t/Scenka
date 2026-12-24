@@ -255,6 +255,8 @@ Rodzaje (`kind`):
     - [ ] Wallpaper Engine (Steam Workshop) pominięty: wymaga konta Steam i steamcmd.
   - [x] Wydanie 0.5.0 (2026-12-23): nakładki, Ustawienia, efekty, kursor, Shadertoy,
     strony z tapetami.
+  - [x] Wydanie 0.6.0 (2026-12-24): Pixabay, menu Edycja, jedna Scenka naraz, obrazek na
+    ekranie logowania, ekran blokady po aktualizacji.
   - [ ] Pexels: wydawanie nowych kluczy API wstrzymane (2026-12-23), więc zamiast niego
     Pixabay.
   - [x] Pixabay (2026-12-23; wybory użytkownika: osobne okno z wyszukiwarką, 4K albo
