@@ -149,6 +149,17 @@ Rodzaje (`kind`):
     i 3 Soft Motion, 11 nagrań, 529 MB, 11 s każde; limit nagrań 24 (jedno na preset).
     Potwierdzone na żywo: Matrixy widać w Ustawieniach › Wygaszacz ekranu (sekcja „Scenka”).
     Matrix WebGL nadal bez nagrania (potrzebny zapis klatek z WKWebView).
+  - [x] Obrazek na ekranie logowania przed odblokowaniem dysku (2026-12-24): macOS trzyma go
+    na woluminie Preboot i odświeżał tylko po zmianie wyboru w Ustawieniach, a „Jak na
+    pulpicie” to ciągle ten sam wybór. `SnapshotRefresh` woła `invalidateSnapshots` 3 s po
+    zmianie sceny; agent oznacza obrazek jako nieaktualny i zapisuje nowy przy następnym
+    porównaniu (wygaszenie ekranu, blokada, zamknięcie Ustawień). Scena jest odnotowana
+    dopiero, gdy agent pobierze klatkę. Sprawdzone: zapisany plik zmienił się na Matrixa;
+    sam ekran po restarcie jeszcze nieoglądany. Animacja jest tam niemożliwa.
+  - [ ] **Przed następnym wydaniem:** aktualizacja Scenki potrafi zakończyć proces
+    rozszerzenia, a WallpaperAgent nie odtwarza wtedy głównej powierzchni (błąd 4099):
+    ekran blokady nie pokazuje Scenki do ponownego zalogowania. Pomaga
+    `killall WallpaperAgent` (`launchctl kickstart -k` blokuje SIP).
   - [x] Sceny Metal nagrywane do pętli (`SceneBaker`): klatki renderowane poza ekranem
     w dowolnej chwili czasu sceny (od 60 s, za ewentualnym wstępem) prosto do
     `CVPixelBuffer` z puli `AVAssetWriter`, HEVC sprzętowo, 30 s i 30 kl./s w natywnej

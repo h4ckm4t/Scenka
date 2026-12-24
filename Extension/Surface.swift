@@ -11,7 +11,9 @@ enum Surfaces {
     }
 
     static func refreshAll() {
-        queue.async { for surface in byID.values { surface.refreshIfChanged() } }
+        queue.async {
+            for surface in byID.values { surface.refreshIfChanged() }
+        }
     }
 }
 
@@ -30,7 +32,7 @@ final class Surface {
     private(set) var scale: CGFloat
     let isPreview: Bool
     private(set) var itemID: String?
-    private var item: WallpaperItem?
+    private(set) var item: WallpaperItem?
     private var still: CGImage?
     private var contentSize = CGSize(width: 16, height: 9)
     /// `default` (desktop), `locked`, `idle` (screen saver)…
@@ -87,6 +89,7 @@ final class Surface {
         }
         layout()
         video.load(url: item?.videoURL, still: still)
+        SnapshotRefresh.shown(item)
     }
 
     /// After the list changed: same id, new contents (e.g. "Jak na pulpicie").

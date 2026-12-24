@@ -90,8 +90,10 @@ final class XPCHandler: NSObject, WallpaperExtensionXPCProtocol {
                 unsafeReply(nil, nil)
                 return
             }
+            let item = surface.item
             surface.snapshot { payload in
                 unsafeReply(payload, nil)
+                if payload != nil { SnapshotRefresh.delivered(item) }
             }
         }
     }
@@ -167,13 +169,72 @@ enum SettingsPush {
 
     static func push() {
         guard let models = SettingsModels.build() else { return }
-        lock.lock()
-        let proxies = handlers.compactMap { $0.handler?.agentProxy }
-        lock.unlock()
-        for proxy in proxies {
+        for proxy in proxies() {
             proxy.updateSettingsViewModels(models) { error in
                 if let error { extLog("Ustawienia: aktualizacja nie powiodła się: \(error)") }
             }
+        }
+    }
+
+    static func proxies() -> [any WallpaperExtensionProxyXPCProtocol] {
+        lock.lock(); defer { lock.unlock() }
+        return handlers.compactMap { $0.handler?.agentProxy }
+    }
+}
+
+/// The picture on the login screen after a restart (FileVault) is a snapshot
+/// WallpaperAgent stores on the Preboot volume. The agent takes a new one when
+/// the choice in System Settings changes, but "Jak na pulpicie" stays the same
+/// choice while its scene changes, so the extension says its snapshots are old.
+/// The agent only marks the picture then, and takes the new one the next time it
+/// checks its wallpapers (display sleep, lock, System Settings closing).
+enum SnapshotRefresh {
+    static let currentID = "current"
+    private static let storedKey = "loginPictureScene"
+    private static let queue = DispatchQueue(label: "local.scenka.wallpaper.snapshots", qos: .utility)
+    nonisolated(unsafe) private static var pending: DispatchWorkItem?
+    nonisolated(unsafe) private static var asked: String?
+
+    private static func scene(_ item: WallpaperItem?) -> String? {
+        guard let item, item.id == currentID else { return nil }
+        return "\(item.video)|\(item.fit.mode)|\(item.fit.anchorX)|\(item.fit.anchorY)"
+    }
+
+    /// Call when a surface shows `item` (previews too: the desktop's own surface is
+    /// marked as one while System Settings is open). Asks once for each new scene of
+    /// "Jak na pulpicie": storing the picture updates the Preboot volume, so a
+    /// login with the same scene as before must not repeat it.
+    static func shown(_ item: WallpaperItem?) {
+        guard let scene = scene(item) else { return }
+        queue.async {
+            pending?.cancel()
+            pending = nil
+            guard asked != scene, UserDefaults.standard.string(forKey: storedKey) != scene else { return }
+            // Time for the new video to load, and for a quick series of changes to end.
+            let work = DispatchWorkItem {
+                let proxies = SettingsPush.proxies()
+                guard !proxies.isEmpty else { return }
+                asked = scene
+                extLog("Migawki: proszę system o nowe (połączeń: \(proxies.count))")
+                for proxy in proxies {
+                    proxy.invalidateSnapshots { error in
+                        if let error { extLog("Migawki: \(error)") }
+                    }
+                }
+            }
+            pending = work
+            queue.asyncAfter(deadline: .now() + 3, execute: work)
+        }
+    }
+
+    /// The agent took a snapshot. Only this ends the asking: a request alone can
+    /// fail, and then the next start of the extension has to ask again.
+    static func delivered(_ item: WallpaperItem?) {
+        guard let scene = scene(item) else { return }
+        queue.async {
+            guard asked == scene else { return }
+            UserDefaults.standard.set(scene, forKey: storedKey)
+            extLog("Migawki: system pobrał nową")
         }
     }
 }

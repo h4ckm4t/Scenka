@@ -291,6 +291,12 @@ Cały film z sieci trafia na ekran blokady, gdy tylko jego kopia zapisze się na
 Gdy okno Scenki zakrywa pulpit, rozszerzenie wstrzymuje swoją kopię i gra tylko na ekranie
 blokady i w wygaszaczu. Filmy Apple w 240 kl./s dekoduje w ok. 60 kl./s.
 
+**Ekran logowania po włączeniu Maca (FileVault):** widać na nim klatkę ostatniej tapety, ale
+bez animacji. Przed wpisaniem hasła dysk jest jeszcze zaszyfrowany i żadna aplikacja nie
+działa, więc macOS pokazuje tylko zapisany wcześniej obrazek. Po zmianie sceny Scenka prosi
+o nowy, a macOS zapisuje go przy najbliższym wygaszeniu ekranu, blokadzie albo zamknięciu
+Ustawień. Działa to przy wybranej pozycji „Jak na pulpicie”.
+
 Gdy rozszerzenie się zatnie albo w Ustawieniach widać stary podgląd:
 
 ```bash
