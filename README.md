@@ -297,6 +297,9 @@ działa, więc macOS pokazuje tylko zapisany wcześniej obrazek. Po zmianie scen
 o nowy, a macOS zapisuje go przy najbliższym wygaszeniu ekranu, blokadzie albo zamknięciu
 Ustawień. Działa to przy wybranej pozycji „Jak na pulpicie”.
 
+Po aktualizacji Scenka przy pierwszym starcie sama odświeża systemowy proces tapet
+(WallpaperAgent), żeby ekran blokady wczytał nową wersję. Tapeta może wtedy raz mignąć.
+
 Gdy rozszerzenie się zatnie albo w Ustawieniach widać stary podgląd:
 
 ```bash

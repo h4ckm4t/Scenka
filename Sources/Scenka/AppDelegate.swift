@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         engine.start()
         SingleInstance.listen { LibraryWindowController.shared.show() }
+        ExtensionUpdate.refreshAgentIfNeeded()
         Log.app.info("Scenka uruchomiona, scen: \(engine.library.scenes.count, privacy: .public)")
 
         for url in pendingURLs { URLCommands.handle(url, engine: engine) }

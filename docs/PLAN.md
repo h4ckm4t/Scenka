@@ -155,11 +155,14 @@ Rodzaje (`kind`):
     zmianie sceny; agent oznacza obrazek jako nieaktualny i zapisuje nowy przy następnym
     porównaniu (wygaszenie ekranu, blokada, zamknięcie Ustawień). Scena jest odnotowana
     dopiero, gdy agent pobierze klatkę. Sprawdzone: zapisany plik zmienił się na Matrixa;
-    sam ekran po restarcie jeszcze nieoglądany. Animacja jest tam niemożliwa.
-  - [ ] **Przed następnym wydaniem:** aktualizacja Scenki potrafi zakończyć proces
-    rozszerzenia, a WallpaperAgent nie odtwarza wtedy głównej powierzchni (błąd 4099):
-    ekran blokady nie pokazuje Scenki do ponownego zalogowania. Pomaga
-    `killall WallpaperAgent` (`launchctl kickstart -k` blokuje SIP).
+    potwierdzone na żywo po restarcie Maca. Animacja jest tam niemożliwa.
+  - [x] Ekran blokady po aktualizacji Scenki (2026-12-24): podmiana aplikacji potrafi
+    zakończyć proces rozszerzenia, a WallpaperAgent trzyma wtedy martwą powierzchnię (błąd
+    4099) do ponownego zalogowania. `ExtensionUpdate`: 5 s po starcie Scenka porównuje
+    start agenta z datą pliku rozszerzenia; starszego agenta kończy zwykłym sygnałem
+    (macOS sam go wznawia), o ile tapeta systemowa jest ze Scenki. Najwyżej raz na
+    aktualizację. Sprawdzone przy instalacji: jedno odświeżenie, nowa powierzchnia, drugi
+    start bez odświeżania. (`launchctl kickstart -k` blokuje SIP.)
   - [x] Sceny Metal nagrywane do pętli (`SceneBaker`): klatki renderowane poza ekranem
     w dowolnej chwili czasu sceny (od 60 s, za ewentualnym wstępem) prosto do
     `CVPixelBuffer` z puli `AVAssetWriter`, HEVC sprzętowo, 30 s i 30 kl./s w natywnej
