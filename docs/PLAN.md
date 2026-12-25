@@ -309,6 +309,24 @@ Zostaje (świadomie albo na później):
 - `scenka://import` z linkiem do YouTube czy Vimeo od razu sprawdza film (same metadane,
   bez pobierania); import i tak wymaga kliknięcia.
 
+## Wersja na Linuksa (`linux/`)
+
+Osobny program w Rust dla COSMIC (Pop!_OS) i innych pulpitów Wayland z `wlr-layer-shell`.
+GNOME nie daje tego protokołu, więc tam nie zadziała. Sceny mają wspólny `scene.json`
+z wersją na Maca, shadery są przepisane z Metala na GLSL.
+
+- [x] Etap 1 (2026-12-25): Matrix (8 wariantów) i Soft Motion (3) na żywo przez OpenGL ES,
+  na każdym monitorze, pod oknami; `scenka run|list|render|doctor`. Klatka porównana z Makiem.
+  Sprawdzone na prawdziwym COSMIC 1.12, 3840×1600: tapeta działa, na razie rysowana
+  procesorem (10 kl./s), bo sterownik karty czekał na restart komputera.
+- [ ] Płynność i zużycie energii na karcie graficznej; kolejność względem ikon pulpitu.
+- [ ] Filmy z dysku: pętla, wypełnienie albo cały kadr na rozmytym tle.
+- [ ] Import z YouTube (yt-dlp, ffmpeg): fragment i płynna pętla.
+- [ ] Okno biblioteki z miniaturami w stylu COSMIC, uruchamianie przy logowaniu.
+- [ ] Reakcja na kursor. Pauza, gdy tapetę zakrywa okno na pełnym ekranie.
+- [ ] Paczka `.deb`.
+- Ekran blokady COSMIC pokazuje zwykły obrazek z ustawień tapety, więc najwyżej klatka.
+
 ## Co bierzemy z którego projektu
 
 | Pomysł | Skąd |

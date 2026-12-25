@@ -16,6 +16,9 @@
   <a href="#budowanie-ze-źródeł">Budowanie</a>
 </p>
 
+> **Linux:** powstaje wersja dla COSMIC (Pop!_OS), na razie z Matrixem i Soft Motion.
+> Zobacz [linux/](linux/README.md).
+
 > **In English:** Scenka is a native live-wallpaper app for macOS (Swift, AppKit, SwiftUI, Metal,
 > AVFoundation, WebKit). It draws animated scenes under the desktop icons on every display:
 > Matrix code rain (a native Metal shader and Rezmason's WebGL version), Apple's aerial films,

@@ -130,3 +130,10 @@ SOFTWARE.
 
 - Muro (PolyForm Shield 1.0.0): <https://github.com/MrRockySL/Muro>
 - LiveWallpaperMacOS (GPL-3.0): <https://github.com/thusvill/LiveWallpaperMacOS>
+
+## Noto Sans CJK JP, Noto Sans Runic
+
+`linux/assets/glyphs.otf` and `linux/assets/runes.ttf`: small subsets (only the
+glyphs of the code rain) of Noto Sans CJK JP Medium, © 2014-2021 Adobe, and Noto
+Sans Runic Regular, Copyright 2017 Google Inc. Licensed under the SIL Open Font
+License 1.1; the full text is in `linux/assets/OFL.txt`.
