@@ -40,18 +40,18 @@ impl Player {
     pub fn open(path: &Path) -> Result<Player, String> {
         gst::init().map_err(|e| format!("GStreamer: {e}"))?;
         let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
-        let uri = gst::glib::filename_to_uri(&path, None).map_err(|e| format!("{}: {e}", path.display()))?;
+        // GStreamer picks the graphics card's decoder and gives up when that one
+        // does not start, e.g. after a driver update without a restart. Scenka's
+        // own videos (H.264 in MP4) can then still be decoded by the processor.
+        Player::with(&path, automatic).or_else(|reason| Player::with(&path, on_processor).map_err(|_| reason))
+    }
 
+    fn with(path: &Path, build: fn(&Path, &gst_app::AppSink) -> Result<gst::Element, String>) -> Result<Player, String> {
         let caps = gst_video::VideoCapsBuilder::new().format(gst_video::VideoFormat::Nv12).build();
         // Frames arrive when they are due. Where the loop closes a few come at
         // once, so there is room for them; when nobody takes them, the oldest go.
         let sink = gst_app::AppSink::builder().caps(&caps).max_buffers(4).drop(true).sync(true).build();
-        let pipeline = gst::ElementFactory::make("playbin")
-            .property("uri", uri.as_str())
-            .property("video-sink", &sink)
-            .build()
-            .map_err(|_| "brakuje GStreamera (pakiet gstreamer1.0-plugins-base)")?;
-        pipeline.set_property_from_str("flags", "video");
+        let pipeline = build(path, &sink)?;
 
         let shared = Arc::new(Shared {
             started: Instant::now(),
@@ -60,7 +60,7 @@ impl Player {
             error: Mutex::new(None),
         });
         let mut player = Player { pipeline, sink, shared, first: None };
-        player.preroll(&path)?;
+        player.preroll(path)?;
         player.watch();
         Ok(player)
     }
@@ -145,6 +145,27 @@ impl Player {
     }
 }
 
+fn automatic(path: &Path, sink: &gst_app::AppSink) -> Result<gst::Element, String> {
+    let uri = gst::glib::filename_to_uri(path, None).map_err(|e| format!("{}: {e}", path.display()))?;
+    let player = gst::ElementFactory::make("playbin")
+        .property("uri", uri.as_str())
+        .property("video-sink", sink)
+        .build()
+        .map_err(|_| "brakuje GStreamera (pakiet gstreamer1.0-plugins-base)")?;
+    player.set_property_from_str("flags", "video");
+    Ok(player)
+}
+
+fn on_processor(path: &Path, sink: &gst_app::AppSink) -> Result<gst::Element, String> {
+    let chain = "filesrc name=file ! qtdemux ! h264parse ! openh264dec ! videoconvert name=last";
+    let pipeline = gst::parse::launch(chain).map_err(|e| e.to_string())?;
+    let bin = pipeline.downcast_ref::<gst::Bin>().ok_or("GStreamer: brak potoku")?;
+    let part = |name: &str| bin.by_name(name).ok_or("GStreamer: brak elementu");
+    part("file")?.set_property("location", path);
+    bin.add(sink).and_then(|()| part("last").map_err(|e| gst::glib::bool_error!("{}", e))?.link(sink)).map_err(|e| e.to_string())?;
+    Ok(pipeline)
+}
+
 impl Drop for Player {
     fn drop(&mut self) {
         self.shared.quit.store(true, Ordering::Relaxed);
@@ -161,7 +182,17 @@ mod tests {
     /// across several rounds of the loop.
     #[test]
     fn loop_has_no_gap() {
-        let file = std::env::temp_dir().join(format!("scenka-loop-{}.mp4", std::process::id()));
+        check_loop("auto", |path| Player::open(path));
+    }
+
+    #[test]
+    fn loop_has_no_gap_on_processor() {
+        check_loop("cpu", |path| Player::with(path, on_processor));
+    }
+
+    fn check_loop(name: &str, open: fn(&Path) -> Result<Player, String>) {
+        gst::init().unwrap();
+        let file = std::env::temp_dir().join(format!("scenka-loop-{name}-{}.mp4", std::process::id()));
         let made = Command::new("ffmpeg")
             .args(["-v", "error", "-y", "-f", "lavfi", "-i", "nullsrc=s=640x360:r=30:d=2,geq=lum='16+N*3':cb=128:cr=128"])
             .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "10", "-g", "60"])
@@ -171,7 +202,7 @@ mod tests {
             eprintln!("bez ffmpeg nie ma czego sprawdzić");
             return;
         }
-        let mut player = Player::open(&file).unwrap();
+        let mut player = open(&file).unwrap();
         let (started, mut frames, mut longest) = (Instant::now(), Vec::new(), Duration::ZERO);
         let mut last = started;
         while started.elapsed() < Duration::from_secs(9) {
@@ -189,7 +220,7 @@ mod tests {
         let _ = std::fs::remove_file(&file);
         let rounds = frames.windows(2).filter(|w| w[1] < w[0]).count();
         let breaks: Vec<_> = frames.windows(2).filter(|w| w[1] != (w[0] + 1) % 60 && w[1] != w[0]).collect();
-        eprintln!("klatek {}, okrążeń {rounds}, najdłuższa przerwa {longest:?}, przeskoki {breaks:?}", frames.len());
+        eprintln!("{name}: klatek {}, okrążeń {rounds}, najdłuższa przerwa {longest:?}, przeskoki {breaks:?}", frames.len());
         assert!(rounds >= 3, "{frames:?}");
         assert!(breaks.len() <= 2, "{breaks:?}");
         assert!(longest < Duration::from_millis(120), "{longest:?}");
