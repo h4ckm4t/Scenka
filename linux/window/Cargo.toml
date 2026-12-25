@@ -1,0 +1,23 @@
+[package]
+name = "scenka-window"
+version = "0.1.0"
+edition = "2021"
+description = "Scenka's library window for COSMIC"
+authors = ["s3ga <s3ga@cyber7.eu>"]
+license = "MIT"
+repository = "https://github.com/h4ckm4t/Scenka"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["fs", "io-util", "process", "rt"] }
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic.git"
+rev = "ea55b4848667f4ade977f81b302cf72e6a99e9b4"
+default-features = false
+features = ["winit", "tokio", "xdg-portal", "single-instance", "wayland", "wgpu"]
+
+[profile.release]
+lto = "thin"
+strip = true

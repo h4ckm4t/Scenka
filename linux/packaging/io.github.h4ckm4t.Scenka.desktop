@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Scenka
+GenericName=Animated wallpapers
+GenericName[pl]=Animowane tapety
+Comment=Matrix rain and videos as a live wallpaper
+Comment[pl]=Deszcz kodu z Matrixa i filmy jako żywa tapeta
+Exec=scenka-window
+Icon=io.github.h4ckm4t.Scenka
+Terminal=false
+Categories=Utility;
+Keywords=wallpaper;background;matrix;video;tapeta;tło;
+StartupNotify=true

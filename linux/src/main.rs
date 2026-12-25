@@ -59,8 +59,9 @@ fn command(arguments: &[String]) -> Result<(), String> {
     };
     match names.first().copied() {
         Some("run") => {
-            let chosen = names.get(1).map(|n| n.to_string()).or(control::Config::load().scene);
-            let name = chosen.as_deref().unwrap_or("matrix");
+            // The remembered scene may be gone, e.g. a file on a disk that is not plugged in.
+            let remembered = control::Config::load().scene.filter(|name| scenes::open(name).is_ok());
+            let name = names.get(1).copied().or(remembered.as_deref()).unwrap_or("matrix");
             wallpaper::run(name, number("--fps", 60.0)?.max(1.0) as u32, option("--stats").is_some())
         }
         Some("set") => {
@@ -94,16 +95,28 @@ fn command(arguments: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
-        // For the library window: what is behind a link, before importing it.
+        // These two are for the library window: all its cards and switches, and
+        // what is behind a link or in a file before importing it.
+        Some("state") => {
+            println!("{}", control::state());
+            Ok(())
+        }
         Some("info") => {
-            let link = names.get(1).ok_or("podaj link")?;
-            let found = import::probe(link, &mut |_| ())?;
+            let what = names.get(1).ok_or("podaj link albo plik")?;
+            let found = import::inspect(what, &mut |_| ())?;
             println!("{}", serde_json::to_string(&found).map_err(|e| e.to_string())?);
             Ok(())
         }
         Some("remove") => {
             let id = names.get(1).ok_or("podaj film, np. scenka remove yt-… (lista: scenka list)")?;
             println!("Usunięte: {}", import::remove(id)?);
+            // Not the video that was just deleted, neither now nor after the next login.
+            if control::Config::load().scene.as_deref() == Some(*id) {
+                match control::send("status") {
+                    Some(_) => control::set("matrix").map(drop)?,
+                    None => control::Config::default().save()?,
+                }
+            }
             Ok(())
         }
         Some("stop") => {
@@ -173,7 +186,7 @@ fn split(arguments: &[String]) -> Result<(Vec<(String, String)>, Vec<&str>), Str
     let mut rest = arguments.iter();
     while let Some(argument) = rest.next() {
         match argument.as_str() {
-            "--stats" => options.push((argument.clone(), String::new())),
+            "--stats" | "--set" => options.push((argument.clone(), String::new())),
             "--fps" | "--size" | "--time" | "--scale" | "--fit" | "--from" | "--to" | "--title" | "--anchor" | "--crossfade" => {
                 let value = rest.next().ok_or(format!("{argument}: brakuje wartości"))?;
                 options.push((argument.clone(), value.clone()));

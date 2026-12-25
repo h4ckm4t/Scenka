@@ -137,3 +137,10 @@ SOFTWARE.
 glyphs of the code rain) of Noto Sans CJK JP Medium, © 2014-2021 Adobe, and Noto
 Sans Runic Regular, Copyright 2017 Google Inc. Licensed under the SIL Open Font
 License 1.1; the full text is in `linux/assets/OFL.txt`.
+
+## Linux version: Rust packages
+
+The Linux programs are built with packages from crates.io and with
+[libcosmic](https://github.com/pop-os/libcosmic) (System76, MPL-2.0, used
+unchanged). `linux/packaging/licenses.py` collects the licences of all of them;
+the `.deb` carries the list as `/usr/share/doc/scenka/THIRD_PARTY.txt.gz`.

@@ -8,7 +8,6 @@ use serde::Serialize;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
 /// The best SDR video stream up to 4K; audio is not needed.
 const FORMAT: &str = "bv*[height<=2160][dynamic_range=SDR]/bv*[height<=2160]/b[height<=2160]/b";
@@ -101,6 +100,23 @@ fn parse(json: &Value, link: &str) -> Result<Link, String> {
             .filter(|(k, v)| !k.contains(['\r', '\n']) && !v.contains(['\r', '\n']))
             .collect(),
         shape: Shape { width: json["width"].as_i64(), height: json["height"].as_i64(), fps: json["fps"].as_f64() },
+    })
+}
+
+/// The same about a link or a file, before importing it.
+pub fn inspect(what: &str, progress: Progress) -> Result<Link, String> {
+    if is_web(what) {
+        return probe(what, progress);
+    }
+    tools::ffmpeg()?;
+    if !Path::new(what).is_file() {
+        return Err(format!("to nie jest link ani plik: {what}"));
+    }
+    let (duration, shape) = measure(Path::new(what))?;
+    let name = Path::new(what).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    Ok(Link {
+        id: name.clone(), title: name, author: None, duration: Some(duration), live: false, page: what.into(), site: "file".into(),
+        thumbnail: None, media: None, headers: Vec::new(), shape,
     })
 }
 
@@ -208,10 +224,9 @@ struct Work(PathBuf);
 impl Work {
     fn new() -> Result<Work, String> {
         let base = folders::imports();
-        // Left behind by an import that was killed.
+        // Left behind by an import that was cancelled: its process is gone.
         for entry in fs::read_dir(&base).into_iter().flatten().flatten() {
-            let age = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok());
-            if age.is_some_and(|age| age > Duration::from_secs(24 * 3600)) {
+            if !Path::new("/proc").join(entry.file_name()).exists() {
                 let _ = fs::remove_dir_all(entry.path());
             }
         }

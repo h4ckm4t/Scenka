@@ -6,3 +6,5 @@ build/
 .vscode/
 dist/
 linux/target/
+linux/window/target/
+linux/dist/

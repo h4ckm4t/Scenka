@@ -1,15 +1,23 @@
 # Scenka na Linuksa
 
 Animowane tapety pod oknami: deszcz kodu z Matrixa (8 wariantów) i Soft Motion (3) rysowane
-na żywo oraz filmy w pętli, z dysku albo z YouTube. To wczesna wersja: okno biblioteki
-i paczka `.deb` są w [planie](../docs/PLAN.md).
+na żywo oraz filmy w pętli, z dysku albo z YouTube. To wczesna wersja, zob.
+[plan](../docs/PLAN.md).
+
+![Okno biblioteki](../docs/images/linux-library.png)
 
 **Gdzie działa:** COSMIC (Pop!_OS 24.04) i inne pulpity Wayland z protokołem
 `wlr-layer-shell`, np. Sway i Hyprland (tam wyłącz inny program z tapetą, bo może zasłonić
 Scenkę). W GNOME nie zadziała, bo nie ma tego protokołu. Potrzebna jest karta graficzna
 z OpenGL ES 3.
 
-## Użycie
+## Instalacja
+
+Zbuduj paczkę (niżej) i zainstaluj ją: `sudo apt install ./scenka_0.1.0_amd64.deb`. Potem
+otwórz Scenkę z menu programów. Kliknięcie karty pokazuje scenę na pulpicie, „Dodaj film…”
+przyjmuje link albo plik, a przełącznik u góry włącza uruchamianie przy logowaniu.
+
+## Z terminala
 
 ```bash
 scenka set matrix/red         # pokaż scenę i zapamiętaj ją; tapeta działa w tle
@@ -45,12 +53,16 @@ aktualizacja sterownika bez ponownego uruchomienia komputera; `scenka doctor` to
 ## Budowanie
 
 ```bash
-sudo apt install build-essential pkg-config libwayland-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 curl --proto '=https' -sSf https://sh.rustup.rs | sh   # Rust, jeśli go nie ma
-cd linux && cargo build --release                      # target/release/scenka
+cd linux
+cargo build --release         # sam program: target/release/scenka
+./package.sh                  # program, okno i paczka: dist/scenka_…_amd64.deb
 ```
 
-Testy: `cargo test`. Shadery są w `shaders/`; muszą dawać ten sam obraz co pliki `.metal`
+Okno biblioteki jest w `window/` (libcosmic) i tylko wywołuje program `scenka`, więc tapeta
+działa też bez niego. Testy: `cargo test` w obu folderach (do testu pętli potrzebny `ffmpeg`). Shadery są w `shaders/`; muszą dawać ten sam obraz co pliki `.metal`
 w `Resources/Scenes/`, z których biorą też parametry i warianty (`scene.json`).
 
-Licencja MIT. Czcionki w `assets/` to wycinki Noto (SIL OFL, zob. `assets/OFL.txt`).
+Licencja MIT. Okno używa libcosmic (MPL-2.0); licencje wszystkich bibliotek są w paczce,
+w `/usr/share/doc/scenka/THIRD_PARTY.txt.gz`. Czcionki w `assets/` to wycinki Noto (SIL OFL, zob. `assets/OFL.txt`).

@@ -6,32 +6,26 @@ use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
 use gstreamer_video as gst_video;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Without a request for this long (screen off, session locked) decoding stops.
-const IDLE: Duration = Duration::from_millis(1500);
+/// Later than this, playing goes on from the current frame instead of catching up.
+const LOST: Duration = Duration::from_millis(500);
 
 pub struct Player {
     pipeline: gst::Element,
     sink: gst_app::AppSink,
     shared: Arc<Shared>,
-    first: Option<gst::Sample>,
+    /// The frame that comes next and when it is due.
+    next: Option<(gst::Sample, Instant)>,
+    /// The frame before it: its time in the video, its length, and when it was due.
+    last: Option<(Duration, Duration, Instant)>,
 }
 
 struct Shared {
-    started: Instant,
-    /// When a frame was last asked for, in ms since `started`.
-    asked: AtomicU64,
     quit: AtomicBool,
     error: Mutex<Option<String>>,
-}
-
-impl Shared {
-    fn now(&self) -> u64 {
-        self.started.elapsed().as_millis() as u64
-    }
 }
 
 impl Player {
@@ -48,18 +42,13 @@ impl Player {
 
     fn with(path: &Path, build: fn(&Path, &gst_app::AppSink) -> Result<gst::Element, String>) -> Result<Player, String> {
         let caps = gst_video::VideoCapsBuilder::new().format(gst_video::VideoFormat::Nv12).build();
-        // Frames arrive when they are due. Where the loop closes a few come at
-        // once, so there is room for them; when nobody takes them, the oldest go.
-        let sink = gst_app::AppSink::builder().caps(&caps).max_buffers(4).drop(true).sync(true).build();
+        // Scenka itself decides when a frame is due, see `frame`. A few wait
+        // here, and while nobody takes them (screen off) decoding stops.
+        let sink = gst_app::AppSink::builder().caps(&caps).max_buffers(3).drop(false).sync(false).build();
         let pipeline = build(path, &sink)?;
 
-        let shared = Arc::new(Shared {
-            started: Instant::now(),
-            asked: AtomicU64::new(0),
-            quit: AtomicBool::new(false),
-            error: Mutex::new(None),
-        });
-        let mut player = Player { pipeline, sink, shared, first: None };
+        let shared = Arc::new(Shared { quit: AtomicBool::new(false), error: Mutex::new(None) });
+        let mut player = Player { pipeline, sink, shared, next: None, last: None };
         player.preroll(path)?;
         player.watch();
         Ok(player)
@@ -92,22 +81,23 @@ impl Player {
             .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::SEGMENT, gst::ClockTime::ZERO)
             .map_err(|_| format!("tego filmu nie da się zapętlić: {}", path.display()))?;
         wait(self)?;
-        self.first = self.sink.try_pull_preroll(gst::ClockTime::from_seconds(5));
-        if self.first.is_none() {
-            failed(self);
-            return Err(format!("nie da się odtworzyć {}: brak obrazu", path.display()));
-        }
         let _ = self.pipeline.set_state(gst::State::Playing);
+        match self.sink.try_pull_sample(gst::ClockTime::from_seconds(5)) {
+            Some(sample) => self.schedule(sample),
+            None => {
+                failed(self);
+                return Err(format!("nie da się odtworzyć {}: brak obrazu", path.display()));
+            }
+        }
         Ok(())
     }
 
-    /// A thread that starts the next round and rests when nobody watches.
+    /// A thread that starts the next round.
     fn watch(&self) {
         let (pipeline, shared) = (self.pipeline.downgrade(), self.shared.clone());
         let bus = self.pipeline.bus();
         std::thread::spawn(move || {
             let Some(bus) = bus else { return };
-            let mut resting = false;
             while !shared.quit.load(Ordering::Relaxed) {
                 let message = bus.timed_pop(gst::ClockTime::from_mseconds(100));
                 let Some(pipeline) = pipeline.upgrade() else { return };
@@ -125,19 +115,45 @@ impl Player {
                     }
                     _ => {}
                 }
-                let idle = shared.now().saturating_sub(shared.asked.load(Ordering::Relaxed)) > IDLE.as_millis() as u64;
-                if idle != resting && !shared.quit.load(Ordering::Relaxed) {
-                    resting = idle;
-                    let _ = pipeline.set_state(if idle { gst::State::Paused } else { gst::State::Playing });
-                }
             }
         });
     }
 
-    /// The next frame, if it is time for one.
+    /// The newest frame that is due, if there is one since the last call.
     pub fn frame(&mut self) -> Option<gst::Sample> {
-        self.shared.asked.store(self.shared.now(), Ordering::Relaxed);
-        self.sink.try_pull_sample(gst::ClockTime::ZERO).or_else(|| self.first.take()).inspect(|_| self.first = None)
+        let now = Instant::now();
+        let mut found = None;
+        loop {
+            if self.next.is_none() {
+                let Some(sample) = self.sink.try_pull_sample(gst::ClockTime::ZERO) else { return found };
+                self.schedule(sample);
+            }
+            match self.next.take() {
+                Some((sample, due)) if due <= now => found = Some(sample),
+                later => {
+                    self.next = later;
+                    return found;
+                }
+            }
+        }
+    }
+
+    /// Works out when a frame is due: as long after the one before it as in the
+    /// video. Where the loop closes, the last frame is shown for its full length.
+    fn schedule(&mut self, sample: gst::Sample) {
+        let buffer = sample.buffer();
+        let time = buffer.and_then(|b| b.pts()).map_or(Duration::ZERO, Duration::from);
+        let length = buffer.and_then(|b| b.duration()).map(Duration::from).filter(|d| !d.is_zero());
+        let now = Instant::now();
+        let due = match self.last {
+            None => now,
+            Some((before, _, due)) if time > before => due + (time - before),
+            Some((_, length, due)) => due + length,
+        };
+        let due = if due + LOST < now { now } else { due };
+        let usual = self.last.map_or(Duration::from_millis(33), |(_, length, _)| length);
+        self.last = Some((time, length.unwrap_or(usual), due));
+        self.next = Some((sample, due));
     }
 
     pub fn error(&self) -> Option<String> {
@@ -195,7 +211,7 @@ mod tests {
         let file = std::env::temp_dir().join(format!("scenka-loop-{name}-{}.mp4", std::process::id()));
         let made = Command::new("ffmpeg")
             .args(["-v", "error", "-y", "-f", "lavfi", "-i", "nullsrc=s=640x360:r=30:d=2,geq=lum='16+N*3':cb=128:cr=128"])
-            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "10", "-g", "60"])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "10", "-g", "60", "-bf", "3"])
             .arg(&file)
             .status();
         if !made.is_ok_and(|s| s.success()) {
@@ -203,14 +219,14 @@ mod tests {
             return;
         }
         let mut player = open(&file).unwrap();
-        let (started, mut frames, mut longest) = (Instant::now(), Vec::new(), Duration::ZERO);
+        let (started, mut frames, mut joints) = (Instant::now(), Vec::new(), Vec::new());
         let mut last = started;
         while started.elapsed() < Duration::from_secs(9) {
             if let Some(sample) = player.frame() {
                 let luma = sample.buffer().unwrap().map_readable().unwrap()[640 * 180 + 320];
                 frames.push(((f32::from(luma) - 16.0) / 3.0).round() as i32);
-                if frames.len() > 5 {
-                    longest = longest.max(last.elapsed());
+                if frames.len() > 1 && frames[frames.len() - 1] < frames[frames.len() - 2] {
+                    joints.push(last.elapsed());
                 }
                 last = Instant::now();
             }
@@ -220,9 +236,14 @@ mod tests {
         let _ = std::fs::remove_file(&file);
         let rounds = frames.windows(2).filter(|w| w[1] < w[0]).count();
         let breaks: Vec<_> = frames.windows(2).filter(|w| w[1] != (w[0] + 1) % 60 && w[1] != w[0]).collect();
-        eprintln!("{name}: klatek {}, okrążeń {rounds}, najdłuższa przerwa {longest:?}, przeskoki {breaks:?}", frames.len());
+        // The middle one: a pause made by the loop comes every time, one made
+        // by a busy computer does not.
+        joints.sort();
+        let pause = joints.get(joints.len() / 2).copied().unwrap_or_default();
+        eprintln!("{name}: klatek {}, okrążeń {rounds}, przerwy na łączeniu {joints:?}, przeskoki {breaks:?}", frames.len());
+        assert!((267..=273).contains(&frames.len()), "{} klatek zamiast 270", frames.len());
         assert!(rounds >= 3, "{frames:?}");
         assert!(breaks.len() <= 2, "{breaks:?}");
-        assert!(longest < Duration::from_millis(120), "{longest:?}");
+        assert!(pause > Duration::from_millis(25) && pause < Duration::from_millis(45), "{joints:?}");
     }
 }

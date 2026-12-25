@@ -245,7 +245,9 @@ pub fn all() -> Vec<(Manifest, &'static str)> {
     BUNDLED
         .iter()
         .map(|(json, shader)| {
-            let manifest = serde_json::from_str(json).expect("bundled scene.json");
+            let mut manifest: Manifest = serde_json::from_str(json).expect("bundled scene.json");
+            // "Matrix (Metal)": the Mac has another one, drawn by a web page.
+            manifest.title = manifest.title.replace(" (Metal)", "");
             (manifest, *shader)
         })
         .collect()

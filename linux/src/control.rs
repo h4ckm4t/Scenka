@@ -2,6 +2,7 @@
 
 use crate::{folders, scenes};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -128,10 +129,11 @@ pub fn set(name: &str) -> Result<String, String> {
     // The wallpaper may run in another folder, so a file needs its full path.
     let content = scenes::open(name)?;
     let is_file = Path::new(name).is_file() && matches!(content, scenes::Content::Video(_)) && !folders::scenes().join(name).is_dir();
-    let name = if is_file {
-        Path::new(name).canonicalize().map_err(|e| format!("{name}: {e}"))?.to_str().ok_or("zła nazwa pliku")?.to_owned()
-    } else {
-        name.to_owned()
+    let name = match &content {
+        // Written in full, so that the library window can tell which card it is.
+        scenes::Content::Animation(scene) => format!("{}/{}", scene.manifest.id, scene.preset),
+        _ if is_file => Path::new(name).canonicalize().map_err(|e| format!("{name}: {e}"))?.to_str().ok_or("zła nazwa pliku")?.to_owned(),
+        _ => name.to_owned(),
     };
     match send(&format!("set {name}")) {
         Some(answer) => {
@@ -144,6 +146,27 @@ pub fn set(name: &str) -> Result<String, String> {
         }
     }
     Ok(content.title())
+}
+
+/// Everything the library window shows.
+pub fn state() -> serde_json::Value {
+    let mut cards = Vec::new();
+    for (scene, folder) in scenes::library() {
+        let thumbnail = scene.thumbnail.map(|name| folder.join(name)).filter(|file| file.is_file());
+        let author = scene.source.and_then(|s| s.author);
+        cards.push(json!({ "id": scene.id, "title": scene.title, "group": "Filmy", "video": true, "author": author, "thumbnail": thumbnail }));
+    }
+    for (manifest, _) in scenes::all() {
+        for preset in &manifest.presets {
+            cards.push(json!({ "id": format!("{}/{}", manifest.id, preset.id), "title": preset.title, "group": manifest.title, "video": false }));
+        }
+    }
+    json!({
+        "running": matches!(send("status"), Some(Ok(_))),
+        "scene": Config::load().scene,
+        "autostart": autostart_is_on(),
+        "cards": cards,
+    })
 }
 
 /// Starts the wallpaper in the background, detached from this terminal.

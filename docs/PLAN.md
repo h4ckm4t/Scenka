@@ -321,7 +321,8 @@ z wersją na Maca, shadery są przepisane z Metala na GLSL.
   procesorem (10 kl./s), bo sterownik karty czekał na restart komputera.
 - [ ] Płynność i zużycie energii na karcie graficznej; kolejność względem ikon pulpitu.
 - [x] Etap 2 (2026-12-25): filmy w pętli (GStreamer `playbin3`, NV12 do OpenGL, pętla przez
-  segment seek bez przerwy; test liczy klatki przez 4 okrążenia), wypełnienie albo cały
+  segment seek; czas klatek odmierza Scenka, bo GStreamer zaczynał rundę o 1–3 klatki za
+  wcześnie; test: 270 klatek w 9 s i zwykły odstęp na łączeniu), wypełnienie albo cały
   kadr na rozmytym tle. Biblioteka w `~/.local/share/scenka/Scenes`, format jak na Macu.
 - [x] `scenka add LINK|PLIK`: yt-dlp i deno pobierane z GitHuba z kontrolą SHA-256, usuwanie
   czarnych pasów, przenikanie, H.264 przez NVENC albo libx264.
@@ -331,9 +332,12 @@ z wersją na Maca, shadery są przepisane z Metala na GLSL.
   czeka sekundę, aż cosmic-bg pokaże swoje. Sway układa je odwrotnie.
 - Zmiana sceny zostawia 0,6–1,6 MB pamięci przy rysowaniu procesorem (llvmpipe);
   sprawdzić na karcie graficznej.
-- [ ] Okno biblioteki z miniaturami w stylu COSMIC, z przełącznikiem uruchamiania przy logowaniu.
+- [x] Okno biblioteki (`linux/window/`, libcosmic): karty z miniaturami, dodawanie filmu
+  z linku lub pliku z postępem i przerwaniem, usuwanie, przełączniki tapety i autostartu.
+  Okno tylko wywołuje program `scenka` (`state`, `info`, `add`…), więc proces tapety jest mały.
 - [ ] Reakcja na kursor. Pauza, gdy tapetę zakrywa okno na pełnym ekranie.
-- [ ] Paczka `.deb`.
+- [x] Paczka `.deb` (`linux/package.sh`), sprawdzona instalacją w Ubuntu 24.04.
+- [ ] Transmisje na żywo i filmy z sieci bez pobierania, efekty obrazu, nakładki.
 - Ekran blokady COSMIC pokazuje zwykły obrazek z ustawień tapety, więc najwyżej klatka.
 
 ## Co bierzemy z którego projektu
