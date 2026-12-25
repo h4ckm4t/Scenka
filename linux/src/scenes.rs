@@ -1,9 +1,11 @@
-//! The bundled scenes. Their parameters and presets come from the same
-//! `scene.json` files as in the macOS app; only the shaders are separate.
+//! Scenes: the bundled animations and the user's videos. Both are described by
+//! the same `scene.json` as in the macOS app; only the shaders are separate.
 
-use serde::Deserialize;
+use crate::folders;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 #[derive(Deserialize)]
 pub struct Manifest {
@@ -84,6 +86,160 @@ const BUNDLED: [(&str, &str); 2] = [
         include_str!("../shaders/soft-motion.glsl"),
     ),
 ];
+
+/// What is on the desktop.
+pub enum Content {
+    Animation(Scene),
+    Video(Video),
+}
+
+pub struct Video {
+    pub title: String,
+    pub path: PathBuf,
+    pub fit: Fit,
+}
+
+/// How a video meets a screen of another shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fit {
+    /// The whole frame over a blurred background, instead of a filled screen.
+    pub whole: bool,
+    /// Which part stays when the screen is filled: 0 left/top, 1 right/bottom.
+    pub x: f32,
+    pub y: f32,
+}
+
+/// The same choices as they are written in `scene.json`.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct FitJson {
+    #[serde(default)]
+    pub mode: String,
+    #[serde(default = "middle", rename = "anchorX")]
+    pub anchor_x: f32,
+    #[serde(default = "middle", rename = "anchorY")]
+    pub anchor_y: f32,
+}
+
+fn middle() -> f32 {
+    0.5
+}
+
+impl Default for Fit {
+    fn default() -> Fit {
+        Fit { whole: false, x: 0.5, y: 0.5 }
+    }
+}
+
+impl From<&FitJson> for Fit {
+    fn from(json: &FitJson) -> Fit {
+        Fit { whole: json.mode == "fitBlur", x: json.anchor_x.clamp(0.0, 1.0), y: json.anchor_y.clamp(0.0, 1.0) }
+    }
+}
+
+impl From<Fit> for FitJson {
+    fn from(fit: Fit) -> FitJson {
+        FitJson { mode: if fit.whole { "fitBlur" } else { "fill" }.into(), anchor_x: fit.x, anchor_y: fit.y }
+    }
+}
+
+/// A scene folder of the user's library (`scene.json`, the video, a thumbnail).
+#[derive(Serialize, Deserialize)]
+pub struct LibraryScene {
+    pub schema: u32,
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit: Option<FitJson>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
+}
+
+/// Where a video came from.
+#[derive(Serialize, Deserialize, Default)]
+pub struct Source {
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
+}
+
+/// The videos in the library, newest first.
+pub fn library() -> Vec<(LibraryScene, PathBuf)> {
+    let mut found: Vec<_> = std::fs::read_dir(folders::scenes())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let folder = entry.path();
+            let changed = std::fs::metadata(folder.join("scene.json")).and_then(|m| m.modified()).ok()?;
+            Some((read(&folder)?, folder, changed))
+        })
+        .collect();
+    found.sort_by_key(|(.., changed)| std::cmp::Reverse(*changed));
+    found.into_iter().map(|(scene, folder, _)| (scene, folder)).collect()
+}
+
+/// A folder of the library, if this version can play it.
+fn read(folder: &Path) -> Option<LibraryScene> {
+    let scene: LibraryScene = serde_json::from_slice(&std::fs::read(folder.join("scene.json")).ok()?).ok()?;
+    let entry = scene.entry.as_deref()?;
+    // The folder decides the name; the file must lie in it.
+    let usable = scene.kind == "video" && folder.file_name()?.to_str()? == scene.id && is_plain(entry) && folder.join(entry).is_file();
+    usable.then_some(scene)
+}
+
+/// A bare file name: no folders, no way out of the scene's own folder.
+fn is_plain(name: &str) -> bool {
+    Path::new(name).file_name().is_some_and(|f| f == name)
+}
+
+/// Finds what `name` means: `animation[/preset]`, a scene of the library, or a video file.
+pub fn open(name: &str) -> Result<Content, String> {
+    let id = name.split('/').next().unwrap_or(name);
+    if id == "matrix" || all().iter().any(|(m, _)| m.id == id) {
+        return find(name).map(Content::Animation);
+    }
+    if is_plain(name) {
+        let folder = folders::scenes().join(name);
+        if let Some(scene) = read(&folder) {
+            let path = folder.join(scene.entry.unwrap_or_default());
+            return Ok(Content::Video(Video { title: scene.title, path, fit: scene.fit.as_ref().map(Fit::from).unwrap_or_default() }));
+        }
+    }
+    let path = Path::new(name);
+    if path.is_file() {
+        let title = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        return Ok(Content::Video(Video { title, path: path.to_owned(), fit: Fit::default() }));
+    }
+    Err(format!("nie ma sceny ani pliku „{name}” (lista: scenka list)"))
+}
+
+impl Content {
+    pub fn title(&self) -> String {
+        match self {
+            Content::Animation(scene) => {
+                let preset = scene.manifest.presets.iter().find(|p| p.id == scene.preset).map_or("", |p| &p.title);
+                format!("{} / {preset}", scene.manifest.title)
+            }
+            Content::Video(video) => video.title.clone(),
+        }
+    }
+}
 
 pub fn all() -> Vec<(Manifest, &'static str)> {
     BUNDLED
@@ -173,6 +329,23 @@ mod tests {
                 find(&format!("{}/{}", manifest.id, preset.id)).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn library_files_stay_in_their_folder() {
+        assert!(is_plain("video.mp4"));
+        for bad in ["../video.mp4", "/etc/passwd", "a/b.mp4", "..", ""] {
+            assert!(!is_plain(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn reads_a_scene_from_the_mac() {
+        let scene: LibraryScene = serde_json::from_str(
+            r#"{"entry":"video.mov","fit":{"anchorX":0.5,"anchorY":0,"mode":"fitBlur"},"id":"yt-x","kind":"video","schema":1,"title":"T"}"#,
+        )
+        .unwrap();
+        assert_eq!(Fit::from(scene.fit.as_ref().unwrap()), Fit { whole: true, x: 0.5, y: 0.0 });
     }
 
     #[test]

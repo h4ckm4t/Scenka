@@ -320,9 +320,18 @@ z wersją na Maca, shadery są przepisane z Metala na GLSL.
   Sprawdzone na prawdziwym COSMIC 1.12, 3840×1600: tapeta działa, na razie rysowana
   procesorem (10 kl./s), bo sterownik karty czekał na restart komputera.
 - [ ] Płynność i zużycie energii na karcie graficznej; kolejność względem ikon pulpitu.
-- [ ] Filmy z dysku: pętla, wypełnienie albo cały kadr na rozmytym tle.
-- [ ] Import z YouTube (yt-dlp, ffmpeg): fragment i płynna pętla.
-- [ ] Okno biblioteki z miniaturami w stylu COSMIC, uruchamianie przy logowaniu.
+- [x] Etap 2 (2026-12-25): filmy w pętli (GStreamer `playbin3`, NV12 do OpenGL, pętla przez
+  segment seek bez przerwy; test liczy klatki przez 4 okrążenia), wypełnienie albo cały
+  kadr na rozmytym tle. Biblioteka w `~/.local/share/scenka/Scenes`, format jak na Macu.
+- [x] `scenka add LINK|PLIK`: yt-dlp i deno pobierane z GitHuba z kontrolą SHA-256, usuwanie
+  czarnych pasów, przenikanie, H.264 przez NVENC albo libx264.
+- [x] Tapeta w tle: `set`, `stop`, `status`, `autostart`; jedno gniazdo
+  w `$XDG_RUNTIME_DIR`, więc druga kopia się nie uruchomi.
+- Na COSMIC nowsze okno warstwy tła zasłania starsze, więc po podłączeniu monitora Scenka
+  czeka sekundę, aż cosmic-bg pokaże swoje. Sway układa je odwrotnie.
+- Zmiana sceny zostawia 0,6–1,6 MB pamięci przy rysowaniu procesorem (llvmpipe);
+  sprawdzić na karcie graficznej.
+- [ ] Okno biblioteki z miniaturami w stylu COSMIC, z przełącznikiem uruchamiania przy logowaniu.
 - [ ] Reakcja na kursor. Pauza, gdy tapetę zakrywa okno na pełnym ekranie.
 - [ ] Paczka `.deb`.
 - Ekran blokady COSMIC pokazuje zwykły obrazek z ustawień tapety, więc najwyżej klatka.

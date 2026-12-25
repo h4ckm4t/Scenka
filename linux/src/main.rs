@@ -1,24 +1,43 @@
 //! Scenka for Linux: animated wallpapers drawn live on Wayland desktops.
 
 mod atlas;
+mod control;
 mod doctor;
+mod folders;
 mod gpu;
+mod import;
+mod painter;
+mod player;
 mod render;
 mod scenes;
+mod tools;
+mod video;
 mod wallpaper;
 
+use scenes::Content;
 use std::io::Write;
 use std::process::ExitCode;
 
 const HELP: &str = "Scenka: animowane tapety dla COSMIC i innych pulpitów Wayland z wlr-layer-shell
 
-  scenka run [SCENA[/WARIANT]] [--fps N] [--stats]   tapeta na wszystkich monitorach
-  scenka list                                        sceny i warianty
-  scenka render SCENA[/WARIANT] PLIK.png [--size 1920x800] [--time 20] [--scale 1]
-                                                     jedna klatka do pliku
-  scenka doctor                                      dane do diagnozy
+  scenka set SCENA          pokaż scenę i zapamiętaj ją (tapeta działa w tle)
+  scenka stop               wyłącz tapetę
+  scenka add LINK|PLIK      dodaj film z YouTube i innych stron albo z dysku
+      [--from 1:23] [--to 1:45] [--title TYTUŁ] [--set]
+      [--fit fill|whole]    wypełnij ekran albo cały kadr na rozmytym tle
+      [--anchor 0.5]        która część kadru zostaje: 0 góra/lewa, 1 dół/prawa
+      [--crossfade 1]       przenikanie na łączeniu pętli, w sekundach
+  scenka remove FILM        usuń film z biblioteki
+  scenka list               animacje i filmy w bibliotece
+  scenka autostart on|off   uruchamianie przy logowaniu
+  scenka doctor             dane do diagnozy
 
-Przykład: scenka run matrix/red";
+SCENA to animacja z wariantem (matrix/red, soft-motion/ember), film z biblioteki
+albo plik wideo.
+
+Do testów:
+  scenka run [SCENA] [--fps N] [--stats]             tapeta w tym terminalu
+  scenka render SCENA PLIK.png [--size 1920x800] [--time 20] [--scale 1]";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -40,16 +59,85 @@ fn command(arguments: &[String]) -> Result<(), String> {
     };
     match names.first().copied() {
         Some("run") => {
-            let scene = scenes::find(names.get(1).copied().unwrap_or("matrix"))?;
-            wallpaper::run(&scene, number("--fps", 60.0)?.max(1.0) as u32, option("--stats").is_some())
+            let chosen = names.get(1).map(|n| n.to_string()).or(control::Config::load().scene);
+            let name = chosen.as_deref().unwrap_or("matrix");
+            wallpaper::run(name, number("--fps", 60.0)?.max(1.0) as u32, option("--stats").is_some())
         }
+        Some("set") => {
+            let name = names.get(1).ok_or("podaj scenę, np. scenka set matrix/red (lista: scenka list)")?;
+            println!("Na pulpicie: {}", control::set(name)?);
+            Ok(())
+        }
+        Some("add") => {
+            let [_, what] = names[..] else { return Err("podaj jeden link albo plik, np. scenka add https://…".into()) };
+            let moment = |key: &str| match option(key) {
+                Some(text) => import::time(text).map(Some).ok_or(format!("{key}: zły czas „{text}” (np. 1:23)")),
+                None => Ok(None),
+            };
+            let whole = match option("--fit") {
+                None | Some("fill") => false,
+                Some("whole") => true,
+                Some(other) => return Err(format!("--fit: „{other}” to nie fill ani whole")),
+            };
+            let anchor = number("--anchor", 0.5)?.min(1.0);
+            let choices = import::Options {
+                start: moment("--from")?,
+                end: moment("--to")?,
+                fit: scenes::Fit { whole, x: anchor, y: anchor },
+                crossfade: number("--crossfade", 1.0)?.into(),
+                title: option("--title").map(str::to_owned),
+            };
+            let id = import::add(what, &choices, &mut report())?;
+            println!("Dodane: {id}");
+            if option("--set").is_some() {
+                println!("Na pulpicie: {}", control::set(&id)?);
+            }
+            Ok(())
+        }
+        // For the library window: what is behind a link, before importing it.
+        Some("info") => {
+            let link = names.get(1).ok_or("podaj link")?;
+            let found = import::probe(link, &mut |_| ())?;
+            println!("{}", serde_json::to_string(&found).map_err(|e| e.to_string())?);
+            Ok(())
+        }
+        Some("remove") => {
+            let id = names.get(1).ok_or("podaj film, np. scenka remove yt-… (lista: scenka list)")?;
+            println!("Usunięte: {}", import::remove(id)?);
+            Ok(())
+        }
+        Some("stop") => {
+            match control::send("stop") {
+                Some(answer) => answer.map(|_| println!("Tapeta wyłączona")),
+                None => Err("tapeta nie działa".into()),
+            }
+        }
+        Some("status") => {
+            match control::send("status") {
+                Some(answer) => println!("Na pulpicie: {}", answer?),
+                None => println!("Tapeta nie działa"),
+            }
+            println!("Przy logowaniu: {}", if control::autostart_is_on() { "tak" } else { "nie" });
+            Ok(())
+        }
+        Some("autostart") => match names.get(1).copied() {
+            Some(choice @ ("on" | "off")) => control::autostart(choice == "on"),
+            _ => Err("scenka autostart on albo off".into()),
+        },
         Some("list") => {
             let mut text = String::new();
             for (manifest, _) in scenes::all() {
-                text += &format!("{} ({})\n", manifest.id, manifest.title);
+                text += &format!("{}\n", manifest.title);
                 for preset in &manifest.presets {
                     text += &format!("  {}/{}  {}\n", manifest.id, preset.id, preset.title);
                 }
+            }
+            let library = scenes::library();
+            if !library.is_empty() {
+                text += "Filmy\n";
+            }
+            for (scene, _) in library {
+                text += &format!("  {}  {}\n", scene.id, scene.title);
             }
             // Not println!: it panics when the reader stops early (`scenka list | head`).
             let _ = std::io::stdout().write_all(text.as_bytes());
@@ -63,7 +151,8 @@ fn command(arguments: &[String]) -> Result<(), String> {
                 .and_then(|(w, h)| Some((w.parse::<i32>().ok()?, h.parse::<i32>().ok()?)))
                 .filter(|(w, h)| (1..=8192).contains(w) && (1..=8192).contains(h))
                 .ok_or(format!("--size: zły rozmiar „{size}”"))?;
-            render(name, path, size, number("--scale", 1.0)?.max(0.1), number("--time", 20.0)?)
+            let fit = scenes::Fit { whole: option("--fit") == Some("whole"), ..Default::default() };
+            render(name, path, size, number("--scale", 1.0)?.max(0.1), number("--time", 20.0)?, fit)
         }
         Some("doctor") => {
             doctor::run();
@@ -85,7 +174,7 @@ fn split(arguments: &[String]) -> Result<(Vec<(String, String)>, Vec<&str>), Str
     while let Some(argument) = rest.next() {
         match argument.as_str() {
             "--stats" => options.push((argument.clone(), String::new())),
-            "--fps" | "--size" | "--time" | "--scale" => {
+            "--fps" | "--size" | "--time" | "--scale" | "--fit" | "--from" | "--to" | "--title" | "--anchor" | "--crossfade" => {
                 let value = rest.next().ok_or(format!("{argument}: brakuje wartości"))?;
                 options.push((argument.clone(), value.clone()));
             }
@@ -97,11 +186,33 @@ fn split(arguments: &[String]) -> Result<(Vec<(String, String)>, Vec<&str>), Str
     Ok((options, names))
 }
 
-fn render(name: &str, path: &str, size: (i32, i32), scale: f32, time: f32) -> Result<(), String> {
-    let scene = scenes::find(name)?;
+/// Shows how an import is going: every percent once, on its own line, which is
+/// also easy to read for the library window.
+fn report() -> impl FnMut(import::Stage) {
+    let mut last = String::new();
+    move |stage| {
+        let text = match stage {
+            import::Stage::Note(text) => text,
+            import::Stage::Downloading(part) => format!("Pobieram {:.0}%", part * 100.0),
+            import::Stage::Encoding(part) => format!("Koduję {:.0}%", part * 100.0),
+        };
+        if text != last {
+            // Not println!: a closed window must not turn into a crash here.
+            let _ = writeln!(std::io::stdout(), "{text}");
+            last = text;
+        }
+    }
+}
+
+fn render(name: &str, path: &str, size: (i32, i32), scale: f32, time: f32, fit: scenes::Fit) -> Result<(), String> {
+    let mut content = scenes::open(name)?;
+    if let Content::Video(video) = &mut content {
+        video.fit.whole |= fit.whole;
+    }
     let gpu = gpu::Gpu::new(None)?;
-    let mut renderer = render::Renderer::new(&gpu.gl, &scene)?;
-    let pixels = render::picture(&gpu.gl, &mut renderer, size, scale, time)?;
+    let mut painter = painter::Painter::new(&gpu.gl, &content)?;
+    painter.refresh(&gpu.gl)?;
+    let pixels = render::picture(&gpu.gl, size, |target| painter.draw(&gpu.gl, Some(target), size, scale, time))?;
     let file = std::fs::File::create(path).map_err(|e| format!("{path}: {e}"))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), size.0 as u32, size.1 as u32);
     encoder.set_color(png::ColorType::Rgb);

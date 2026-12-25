@@ -13,14 +13,20 @@ struct Target {
     framebuffer: glow::Framebuffer,
 }
 
+/// Two small pictures and a Gaussian blur between them. Draw into `input()`,
+/// call `run`, and the result is in `texture()`.
+pub struct Blur {
+    program: glow::Program,
+    pub size: (i32, i32),
+    targets: Option<[Target; 2]>,
+}
+
 struct Bloom {
     strength: f32,
     sigma: f32,
     downsample: i32,
-    blur: glow::Program,
+    blur: Blur,
     composite: glow::Program,
-    size: (i32, i32),
-    targets: Option<[Target; 2]>,
 }
 
 pub struct Renderer {
@@ -69,10 +75,8 @@ impl Renderer {
                             strength,
                             sigma: bloom.sigma.unwrap_or(6.0),
                             downsample: bloom.downsample.unwrap_or(4).max(2) as i32,
-                            blur: program(gl, include_str!("../shaders/blur.glsl"))?,
+                            blur: Blur::new(gl)?,
                             composite: program(gl, include_str!("../shaders/composite.glsl"))?,
-                            size: (0, 0),
-                            targets: None,
                         })
                     } else {
                         None
@@ -94,26 +98,19 @@ impl Renderer {
             gl.active_texture(glow::TEXTURE0);
 
             if let Some(bloom) = &mut self.bloom {
-                let small = ((size.0 / bloom.downsample).max(1), (size.1 / bloom.downsample).max(1));
-                bloom.prepare(gl, small);
+                bloom.blur.prepare(gl, ((size.0 / bloom.downsample).max(1), (size.1 / bloom.downsample).max(1)));
             }
-            if let Some(Bloom { targets: Some([first, second]), size: small, downsample, sigma, blur, .. }) = &self.bloom {
-                self.scene_pass(gl, Some(first.framebuffer), *small, px_per_pt / *downsample as f32, time);
-                gl.use_program(Some(*blur));
-                gl.uniform_2_f32(gl.get_uniform_location(*blur, "u_size").as_ref(), small.0 as f32, small.1 as f32);
-                gl.uniform_1_f32(gl.get_uniform_location(*blur, "u_sigma").as_ref(), (sigma * px_per_pt / BLOOM_REFERENCE).max(0.5));
-                for (from, to, step) in [(first, second, (1.0 / small.0 as f32, 0.0)), (second, first, (0.0, 1.0 / small.1 as f32))] {
-                    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(to.framebuffer));
-                    gl.bind_texture(glow::TEXTURE_2D, Some(from.texture));
-                    gl.uniform_2_f32(gl.get_uniform_location(*blur, "u_step").as_ref(), step.0, step.1);
-                    gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            if let Some(Bloom { blur, downsample, sigma, .. }) = &self.bloom {
+                if let Some(input) = blur.input() {
+                    self.scene_pass(gl, Some(input), blur.size, px_per_pt / *downsample as f32, time);
+                    blur.run(gl, sigma * px_per_pt / BLOOM_REFERENCE);
                 }
             }
 
             self.scene_pass(gl, target, size, px_per_pt, time);
-            if let Some(Bloom { targets: Some([first, _]), composite, strength, .. }) = &self.bloom {
+            if let Some((Bloom { composite, strength, .. }, glow_picture)) = self.bloom.as_ref().and_then(|b| Some((b, b.blur.texture()?))) {
                 gl.use_program(Some(*composite));
-                gl.bind_texture(glow::TEXTURE_2D, Some(first.texture));
+                gl.bind_texture(glow::TEXTURE_2D, Some(glow_picture));
                 gl.uniform_2_f32(gl.get_uniform_location(*composite, "u_size").as_ref(), size.0 as f32, size.1 as f32);
                 gl.uniform_1_f32(gl.get_uniform_location(*composite, "u_strength").as_ref(), *strength);
                 gl.enable(glow::BLEND);
@@ -144,8 +141,68 @@ impl Renderer {
     }
 }
 
-impl Bloom {
-    unsafe fn prepare(&mut self, gl: &glow::Context, size: (i32, i32)) {
+impl Drawing for Renderer {
+    fn destroy(&mut self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_program(self.scene_program);
+            gl.delete_texture(self.atlas_texture);
+            gl.delete_vertex_array(self.vertex_array);
+            if let Some(bloom) = &mut self.bloom {
+                gl.delete_program(bloom.composite);
+                bloom.blur.destroy(gl);
+            }
+        }
+    }
+}
+
+/// Frees what lives on the graphics card (Rust cannot do it by itself: it
+/// needs the OpenGL context).
+pub trait Drawing {
+    fn destroy(&mut self, gl: &glow::Context);
+}
+
+impl Blur {
+    pub fn new(gl: &glow::Context) -> Result<Blur, String> {
+        let program = unsafe { program(gl, include_str!("../shaders/blur.glsl"))? };
+        Ok(Blur { program, size: (0, 0), targets: None })
+    }
+
+    pub fn input(&self) -> Option<glow::Framebuffer> {
+        self.targets.as_ref().map(|t| t[0].framebuffer)
+    }
+
+    pub fn texture(&self) -> Option<glow::Texture> {
+        self.targets.as_ref().map(|t| t[0].texture)
+    }
+
+    /// `sigma` in pixels of the small picture.
+    pub unsafe fn run(&self, gl: &glow::Context, sigma: f32) {
+        let Some([first, second]) = &self.targets else { return };
+        let (width, height) = (self.size.0 as f32, self.size.1 as f32);
+        let place = |name: &str| gl.get_uniform_location(self.program, name);
+        gl.viewport(0, 0, self.size.0, self.size.1);
+        gl.use_program(Some(self.program));
+        gl.uniform_2_f32(place("u_size").as_ref(), width, height);
+        gl.uniform_1_f32(place("u_sigma").as_ref(), sigma.max(0.5));
+        for (from, to, step) in [(first, second, (1.0 / width, 0.0)), (second, first, (0.0, 1.0 / height))] {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(to.framebuffer));
+            gl.bind_texture(glow::TEXTURE_2D, Some(from.texture));
+            gl.uniform_2_f32(place("u_step").as_ref(), step.0, step.1);
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+        }
+    }
+
+    pub fn destroy(&mut self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_program(self.program);
+            for old in self.targets.take().into_iter().flatten() {
+                gl.delete_framebuffer(old.framebuffer);
+                gl.delete_texture(old.texture);
+            }
+        }
+    }
+
+    pub unsafe fn prepare(&mut self, gl: &glow::Context, size: (i32, i32)) {
         if self.size == size && self.targets.is_some() {
             return;
         }
@@ -178,10 +235,10 @@ unsafe fn target(gl: &glow::Context, size: (i32, i32), format: u32) -> Result<Ta
 }
 
 /// Draws one frame off screen and returns it as RGB rows from the top.
-pub fn picture(gl: &glow::Context, renderer: &mut Renderer, size: (i32, i32), px_per_pt: f32, time: f32) -> Result<Vec<u8>, String> {
+pub fn picture(gl: &glow::Context, size: (i32, i32), draw: impl FnOnce(glow::Framebuffer)) -> Result<Vec<u8>, String> {
     unsafe {
         let canvas = target(gl, size, glow::RGBA8)?;
-        renderer.draw(gl, Some(canvas.framebuffer), size, px_per_pt, time);
+        draw(canvas.framebuffer);
         let row = size.0 as usize * 4;
         let mut pixels = vec![0u8; row * size.1 as usize];
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(canvas.framebuffer));
@@ -197,7 +254,7 @@ pub fn picture(gl: &glow::Context, renderer: &mut Renderer, size: (i32, i32), px
     }
 }
 
-unsafe fn sampling(gl: &glow::Context, minify: u32) {
+pub unsafe fn sampling(gl: &glow::Context, minify: u32) {
     for (key, value) in [
         (glow::TEXTURE_MIN_FILTER, minify),
         (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
@@ -208,7 +265,7 @@ unsafe fn sampling(gl: &glow::Context, minify: u32) {
     }
 }
 
-unsafe fn program(gl: &glow::Context, fragment: &str) -> Result<glow::Program, String> {
+pub unsafe fn program(gl: &glow::Context, fragment: &str) -> Result<glow::Program, String> {
     let program = gl.create_program()?;
     for (kind, source) in [
         (glow::VERTEX_SHADER, include_str!("../shaders/fullscreen.vert")),

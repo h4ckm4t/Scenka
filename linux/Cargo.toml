@@ -10,14 +10,22 @@ repository = "https://github.com/h4ckm4t/Scenka"
 [dependencies]
 ab_glyph = "0.2"
 glow = "0.18"
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gstreamer-video = "0.25"
+libc = "0.2"
 khronos-egl = { version = "6", features = ["dynamic"] }
 png = "0.18"
+rustix = { version = "1", features = ["event", "fs", "process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 smithay-client-toolkit = { version = "0.21", default-features = false }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 wayland-client = { version = "0.31", features = ["system"] }
 wayland-egl = "0.32"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.release]
 lto = "thin"
